@@ -254,3 +254,30 @@ also compares every variant with base on the **context-dependent** test pairs (C
 |---|---|
 | 9 class-weighted training runs (3 variants × 3 seeds) | ~45–60 min |
 | Significance report (CPU) | ~2 min |
+
+## Phase 6: 4-shot prompting + hybrid with 4-shot labels (⏱ about 6–7 h; may need two sessions)
+
+**Notebook:** `kaggle/phase6_4shot.ipynb`, named `phase6-4shot`.
+**Attach:** `phase3-ablation`, `phase3a-llm`, `phase4b-eval`, `phase4c-hybrid`, `phase5-cad` and `phase5b-cad` (all six).
+
+Question: with more examples in the prompt, does the LLM alone beat the fine-tuned model? 4-shot = 4 examples per class
+(12 in the prompt; the 2-shot prompt's 6 examples plus 6 more). The notebook runs 4-shot with 3 example sets on both
+datasets (and 2 more 2-shot sets on CAD, which had only one), labels train/val with 4-shot example set 0, and retrains
+the hybrid with those labels (`--llm_label_name 4shot`, so the 2-shot hybrid runs stay cached separately).
+Base and +explanation runs are reused; on CAD the hybrid is class-weighted, as in Phase 5b.
+
+1. Do checklist steps 1–5. The inputs cell must print Yu and CAD run folders and both LLM files.
+2. **Smoke test** (~5–10 min): the 3 printed lines should have `"parse_ok": true`.
+3. Save & Run All. If it stops at the 12 h limit, attach this notebook's last version as a 7th input and run again.
+4. Paste the output of the last cell (the summary tables), plus `outputs/significance_weighted_f1.md` and
+   `outputs_cad/significance_weighted_f1.md`.
+
+| Step | Time |
+|---|---|
+| Yu: 4-shot × 3 example sets (test) + 4-shot labels for train/val | ~1.5–2 h |
+| Yu: hybrid with 4-shot labels (+label, +explanation+label, 5 seeds) | ~1 h |
+| CAD: 4-shot × 3 + 2-shot × 2 example sets (test) + 4-shot labels for train/val | ~2.5 h |
+| CAD: class-weighted hybrid with 4-shot labels (3 seeds) | ~45 min |
+| Significance reports + summary (CPU) | ~5 min |
+
+Parts A (Yu) and B (CAD) are independent: to save GPU quota, run Part A first and look at the result.

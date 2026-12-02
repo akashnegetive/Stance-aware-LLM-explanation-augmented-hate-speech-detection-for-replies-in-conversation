@@ -16,6 +16,8 @@ Ablation features (need an LLM file from generate_llm.py):
                       (LLM labels), loss = CE(hate) + W * CE(stance). W = 0 is exactly the base model.
   --use_llm_label     hybrid: append the few-shot LLM's own predicted label (llm_classify.py raw.jsonl,
                       given with --llm_label_file) to the input; the encoder learns when to trust it.
+  --llm_label_name N  which LLM labels these are (e.g. 4shot); empty = the original 2-shot labels. Part of the
+                      run name, so hybrids trained on different label files are cached separately.
 
 Runs are cached: if <output_dir>/<run>/results.json (or the same file under any --prev_results
 directory) exists with the same training settings, the run is skipped instead of retrained.
@@ -168,6 +170,7 @@ NON_TRAINING_ARGS = {"data_dir", "output_dir", "prev_results", "keep_checkpoint"
 # Settings that get a tag in the run name when changed from their default,
 # so tuning and ablation runs never overwrite the default-setting runs.
 TUNABLE_ARGS = {"dataset": "ds-", "use_explanation": "expl", "stance_weight": "stance", "use_llm_label": "lab",
+                "llm_label_name": "src-",
                 "lr": "lr", "batch_size": "bs", "epochs": "ep", "max_len": "len",
                 "warmup_ratio": "wu", "weight_decay": "wd", "patience": "pat", "select_metric": "sel",
                 "class_weights": "cw-", "limit": "lim"}
@@ -262,6 +265,8 @@ def build_parser():
                    help="weight the classification loss by inverse class frequency (balanced) or its square root")
     p.add_argument("--llm_label_file", default=None, help="raw.jsonl from llm_classify.py --splits train val test")
     p.add_argument("--use_llm_label", action="store_true", help="append the few-shot LLM's predicted label to the input")
+    p.add_argument("--llm_label_name", default="",
+                   help="name of the label source (e.g. 4shot); empty = the original 2-shot labels")
     p.add_argument("--limit", type=int, default=0, help="use only the first N pairs of each split (smoke tests)")
     p.add_argument("--output_dir", default="outputs")
     p.add_argument("--keep_checkpoint", action="store_true")
@@ -280,6 +285,8 @@ def main():
         p.error("--use_explanation / --stance_weight need --llm_file")
     if args.use_llm_label and not args.llm_label_file:
         p.error("--use_llm_label needs --llm_label_file")
+    if args.llm_label_name and not args.use_llm_label:
+        p.error("--llm_label_name only applies with --use_llm_label")
     if (uses_llm or args.use_llm_label) and args.use_silver:
         p.error("LLM outputs exist only for gold pairs; do not combine them with --use_silver")
 

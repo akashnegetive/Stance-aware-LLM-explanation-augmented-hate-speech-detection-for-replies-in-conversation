@@ -40,6 +40,8 @@ def run_args(model, lr, variant, seed, args):
         a += ["--llm_file", args.llm_file]
     if "--use_llm_label" in a:
         a += ["--llm_label_file", args.llm_label_file]
+        if args.llm_label_name:
+            a += ["--llm_label_name", args.llm_label_name]
     if args.limit:
         a += ["--limit", str(args.limit), "--epochs", "1"]
     if args.prev_results:
@@ -57,6 +59,8 @@ def main():
     p.add_argument("--select_metric", choices=["macro_f1", "weighted_f1"], default="weighted_f1")
     p.add_argument("--llm_file", default="llm/llm_outputs.jsonl")
     p.add_argument("--llm_label_file", default=None, help="llm_classify.py raw.jsonl with train/val/test labels")
+    p.add_argument("--llm_label_name", default="",
+                   help="name of the label source, e.g. 4shot (empty = original 2-shot labels); kept in run names")
     p.add_argument("--data_dir", default="data/counter_context/data")
     p.add_argument("--dataset", default="yu2022", help="dataset name; must match --data_dir (e.g. cad)")
     p.add_argument("--class_weights", choices=["none", "balanced", "sqrt"], default="none")
@@ -81,8 +85,9 @@ def main():
                 with open(os.path.join(args.output_dir, name, "results.json")) as f:
                     results.setdefault((model, variant), []).append(json.load(f))
 
+    src = f", LLM labels: {args.llm_label_name}" if args.llm_label_name else ""
     lines = [f"# Ablation (selected on validation {args.select_metric}, stance weight {args.stance_weight:g}, "
-             f"{len(args.seeds)} seeds)", "",
+             f"{len(args.seeds)} seeds{src})", "",
              "| model | variant | weighted F1 | Δ vs base | macro F1 | Δ vs base | hate F1 | neutral F1 | counter F1 |",
              "|---|---|---|---|---|---|---|---|---|"]
     for model, lr in models:
@@ -103,7 +108,7 @@ def main():
 
     report = "\n".join(lines)
     print(report)
-    suffix = "_smoke" if args.limit else ""
+    suffix = (f"_{args.llm_label_name}" if args.llm_label_name else "") + ("_smoke" if args.limit else "")
     with open(os.path.join(args.output_dir, f"ablation_{args.select_metric}{suffix}.md"), "w") as f:
         f.write(report + "\n")
 

@@ -32,7 +32,14 @@ from baseline import LABEL_NAMES, NON_TRAINING_ARGS, build_parser
 def variant_name(cfg):
     expl, w, lab = cfg["use_explanation"], cfg["stance_weight"], cfg.get("use_llm_label", False)
     parts = (["llm"] if expl else []) + (["stance"] if w else []) + (["label"] if lab else [])
+    src = cfg.get("llm_label_name", "") if lab else ""
+    parts += [src] if src else []  # e.g. llm_label_4shot: hybrid trained on 4-shot LLM labels
     return ("_".join(parts) or "base") + (f" (w={w:g})" if w and w != 0.5 else "")
+
+
+def base_variant(var):
+    """Variant without the label source: llm_label_4shot -> llm_label."""
+    return re.sub(r"_\d+shot$", "", var.split(" ")[0])
 
 
 def load_runs(dirs, select_metric):
@@ -145,7 +152,8 @@ def main():
     groups = {}
     for cfg, r, pred_path in runs.values():
         key_cfg = {k: v for k, v in cfg.items()
-                   if k not in NON_TRAINING_ARGS | {"seed", "use_explanation", "stance_weight", "use_llm_label"}}
+                   if k not in NON_TRAINING_ARGS | {"seed", "use_explanation", "stance_weight", "use_llm_label",
+                                                     "llm_label_name"}}
         key = json.dumps(key_cfg, sort_keys=True)
         var = variant_name(cfg)
         groups.setdefault(key, {}).setdefault(var, {})[cfg["seed"]] = (r, pred_path)
@@ -179,7 +187,7 @@ def main():
             rows.append({"model": model, "variant": var, "n": len(seeds), **{m: {**res[m], "boot": boot[m]} for m in res}})
             if var == "llm":
                 enc_llm[model] = (preds_b, preds_v)
-            if var in ("llm", "label", "llm_label"):
+            if base_variant(var) in ("llm", "label", "llm_label"):
                 enc_vs_llm[(model, var)] = preds_v
             enc_base[model] = preds_b
             all_variants[(model, var)] = (preds_b, preds_v)

@@ -70,12 +70,18 @@ def parse_label(text):
 
 def pick_shots(data_dir, k, seed=0, max_chars=300):
     """k short training examples per class. seed 0: the first ones in file order; seed N: a random draw."""
-    pools = {lab: [] for lab in LABELS}
+    pools, everything = {lab: [] for lab in LABELS}, {lab: [] for lab in LABELS}
     with open(os.path.join(data_dir, "gold", "train.jsonl"), encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
+            lab = ID2LABEL[int(r["label"])]
+            everything[lab].append(r)
             if len(r["context"]) + len(r["target"]) <= max_chars:
-                pools[ID2LABEL[int(r["label"])]].append(r)
+                pools[lab].append(r)
+    for lab, pool in pools.items():
+        if len(pool) < k:  # rare class (e.g. CAD counter-speech): use its k shortest examples instead
+            pools[lab] = sorted(everything[lab], key=lambda r: len(r["context"]) + len(r["target"]))[:k]
+            print(f"only {len(pool)} {lab} examples within {max_chars} characters; using the {k} shortest")
     rng = random.Random(seed)
     shots = {lab: (pool[:k] if seed == 0 else rng.sample(pool, k)) for lab, pool in pools.items()}
     # interleave classes so the order gives no hint
