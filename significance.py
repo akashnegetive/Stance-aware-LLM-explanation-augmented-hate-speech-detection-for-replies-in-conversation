@@ -41,6 +41,9 @@ def variant_name(cfg):
     return ("_".join(parts) or "base") + (f" (w={w:g})" if w and w != 0.5 else "")
 
 
+CONTROLS = ("llm_generic", "llm_wrongparent", "llm_shuffled", "reply_llm")
+
+
 def base_variant(var):
     """Variant without the label source: llm_label_4shot -> llm_label."""
     return re.sub(r"_\d+shot$", "", var.split(" ")[0])
@@ -166,6 +169,7 @@ def main():
 
     rng = np.random.default_rng(0)
     rows, enc_llm, enc_vs_llm, enc_base, all_variants = [], {}, {}, {}, {}
+    seed_paths = {}  # (model, variant) -> {seed: prediction file}, for the direct control comparisons
     for key, variants in sorted(groups.items()):
         cfg = json.loads(key)
         model = (f"{cfg['model']} (lr {cfg['lr']:g})" + (f" [{cfg['dataset']}]" if cfg["dataset"] != "yu2022" else "")
@@ -197,6 +201,7 @@ def main():
                 enc_vs_llm[(model, var)] = preds_v
             enc_base[model] = preds_b
             all_variants[(model, var)] = (preds_b, preds_v)
+            seed_paths[(model, var)] = {s: seeds_v[s][1] for s in seeds_v}
 
     lines = [f"# Significance tests (test set, selected on validation {args.select_metric})", "",
              f"Paired t-test over seeds (Holm-corrected across the {len(rows)} comparisons) and paired bootstrap over "
@@ -326,7 +331,7 @@ def main():
             lines.append("")
 
     # Context-dependent pairs (CAD marks pairs whose label needs the previous comment)
-    ctx = {i: bool(t.get("context_dependent")) for i, t in texts.items() if "context_dependent" in t}
+    ctx = {i: bool(t.get("context_dependent")) for i, t in texts.items() if "context_dependent" in t}  # used below too
     if ctx and all_variants:
         lines += ["## Context-dependent vs other test pairs",
                   "",
@@ -357,6 +362,34 @@ def main():
             llm_rows.append(f"| {name} | " + " | ".join(f"{100 * f1_scores(y_l[m], pred_l[m])[0]:.2f}" for m in (dep, ~dep)) + " |")
         if llm_rows:
             lines += ["", "| LLM baseline | weighted F1, context-dependent | weighted F1, other |", "|---|---|---|", *llm_rows]
+        lines.append("")
+
+    # Phase 7: each control directly against the relational explanation (+llm), same seeds, paired bootstrap
+    controls = [(m, v) for (m, v) in seed_paths if v in CONTROLS and (m, "llm") in seed_paths]
+    if controls:
+        lines += ["## Relational explanation vs controls (direct comparison)", "",
+                  "Δ = relational (+llm) − control, both mean over the shared seeds; paired bootstrap over test pairs. "
+                  "Positive = the relational explanation is better.", "",
+                  "| model | control | subset | pairs | relational W | control W | Δ weighted F1 (95% CI, p) | Δ macro F1 (95% CI, p) |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for model, var in sorted(controls):
+            shared = sorted(set(seed_paths[(model, var)]) & set(seed_paths[(model, "llm")]))
+            if len(shared) < 2:
+                continue
+            pr = [read_preds(seed_paths[(model, "llm")][s]) for s in shared]
+            pc = [read_preds(seed_paths[(model, var)][s]) for s in shared]
+            idx, y = pr[0][0], pr[0][1]
+            subsets = [("all", np.ones(len(y), bool))]
+            if ctx and all(int(i) in ctx for i in idx):
+                dep = np.array([ctx[int(i)] for i in idx])
+                subsets += [("context-dependent", dep), ("other", ~dep)]
+            for name, mask in subsets:
+                ys = y[mask]
+                b = bootstrap(ys, [p[2][mask] for p in pr], [p[2][mask] for p in pc], args.n_boot, rng)
+                rw = 100 * np.mean([f1_scores(ys, p[2][mask])[0] for p in pr])
+                cw = 100 * np.mean([f1_scores(ys, p[2][mask])[0] for p in pc])
+                cells = [f"{b[m][0]:+.2f} [{b[m][1]:+.2f}, {b[m][2]:+.2f}], p {b[m][3]:.4f}" for m in ("weighted_f1", "macro_f1")]
+                lines.append(f"| {model} | {var} | {name} | {int(mask.sum())} | {rw:.2f} | {cw:.2f} | {cells[0]} | {cells[1]} |")
         lines.append("")
 
     report = "\n".join(lines)

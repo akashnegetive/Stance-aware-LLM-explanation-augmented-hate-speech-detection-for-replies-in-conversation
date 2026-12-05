@@ -307,3 +307,12 @@ relational advantage largest on CAD's context-dependent pairs.
 | Yu: 4 controls × 5 seeds | ~2 h |
 | CAD: generic explanations (4,950 pairs) + 3 controls × 3 seeds | ~1.5 h |
 | Significance reports + summary (CPU) | ~5 min |
+
+## Phase 7b: relational vs controls, direct comparison (⏱ about 5 min, CPU only)
+
+**Notebook:** `kaggle/phase7b_compare.ipynb`, named `phase7b-compare`. **Attach:** `phase7-controls` only.
+**Accelerator: None** (no GPU quota used), Internet on.
+
+Re-reads the saved Phase 7 predictions and tests the relational explanation directly against each control
+(generic, wrong parent, shuffled, reply + explanation) on the same seeds, overall and on CAD's context-dependent pairs.
+Save & Run All, then paste the two printed tables ("Relational explanation vs controls").
