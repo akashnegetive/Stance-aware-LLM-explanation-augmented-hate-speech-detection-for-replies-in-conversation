@@ -50,9 +50,48 @@ CAD base weighted F1: 54.06 on context-dependent pairs, 76.86 on the rest.
    matches or beats parent + reply + explanation (Yu 62.19 vs 61.98; CAD +2.55 vs +1.91, macro +2.91 vs +1.37). The explanation is a
    compact, useful summary of the context, consistent with Phase 1 (raw parent text does not help RoBERTa). It also shortens the input.
 
-## Still needed
-- **Direct relational-vs-control tests** (paired bootstrap on the same seeds, overall and on context-dependent pairs): the tables
-  above compare each variant with base only. `kaggle/phase7b_compare.ipynb` (CPU, ~5 min) adds them from the saved predictions.
-- The relational-vs-generic gap (+0.4 to +0.8 overall) is small relative to the test-set noise (±3.5 points 95% CI on Yu), so it
-  may not reach significance overall; the context-dependent subset (+1.7) is the stronger test. More seeds or a larger test set
-  would tighten it.
+## Direct comparison: relational vs each control (Kaggle `phase7b-compare`)
+
+Δ = relational − control (mean over shared seeds), paired bootstrap over test pairs, 95% CI. Positive = relational better.
+
+| dataset | control | subset (pairs) | Δ weighted F1 [95% CI], p | Δ macro F1 [95% CI], p |
+|---|---|---|---|---|
+| Yu | generic | all (713) | +0.79 [−1.67, +3.27], 0.55 | +1.28 [−1.45, +4.09], 0.38 |
+| Yu | wrong parent | all (713) | +1.02 [−1.44, +3.48], 0.42 | +1.24 [−1.45, +3.95], 0.38 |
+| Yu | **shuffled** | all (713) | **+2.57 [+0.24, +4.97], 0.033** | **+2.61 [+0.04, +5.27], 0.046** |
+| Yu | reply + explanation | all (713) | −0.22 [−2.10, +1.67], 0.79 | −0.50 [−2.61, +1.63], 0.62 |
+| CAD | generic | all (1,082) | +0.36 [−1.10, +1.83], 0.63 | −0.17 [−1.60, +1.11], 0.83 |
+| CAD | generic | context-dependent (227) | +1.74 [−1.21, +4.71], 0.25 | +0.33 [−1.22, +1.76], 0.65 |
+| CAD | generic | other (855) | −0.37 [−1.93, +1.21], 0.64 | −0.13 [−1.21, +0.95], 0.82 |
+| CAD | **shuffled** | all (1,082) | **+1.65 [+0.13, +3.23], 0.035** | **+1.17 [+0.11, +2.26], 0.032** |
+| CAD | shuffled | context-dependent (227) | +2.56 [−0.39, +5.56], 0.087 | +1.05 [−0.16, +2.26], 0.087 |
+| CAD | shuffled | other (855) | +1.04 [−0.69, +2.75], 0.23 | +0.89 [−0.29, +2.06], 0.14 |
+| CAD | reply + explanation | all (1,082) | −0.64 [−2.10, +0.82], 0.38 | **−1.54 [−3.09, −0.11], 0.036** |
+| CAD | reply + explanation | context-dependent (227) | +1.65 [−0.99, +4.31], 0.22 | −0.70 [−2.53, +1.12], 0.51 |
+| CAD | reply + explanation | other (855) | −1.43 [−2.94, +0.14], 0.076 | −0.88 [−1.94, +0.20], 0.12 |
+
+(CAD relational weighted F1 here is the seed mean, 70.41; 71.29 elsewhere is the seed ensemble.)
+
+### What the direct tests show
+1. **Pair-specific content is significantly better than same-style wrong content** on both datasets (vs shuffled: Yu +2.57,
+   p = 0.033; CAD +1.65, p = 0.035; macro also significant on both). This is the one control the method beats significantly.
+2. **Relational vs generic is not significant** (Yu +0.79, p = 0.55; CAD +0.36, p = 0.63). The direction is consistent, and on
+   CAD the gap is concentrated on context-dependent pairs (+1.74) with none on other pairs (−0.37), but the CI includes zero.
+   The claim "relational is better than generic" can only be stated as a consistent trend, not as a significant result.
+3. **Relational vs wrong parent is not significant** on Yu (+1.02, p = 0.42).
+4. **Reply + relational explanation (no parent text) is at least as good as parent + reply + explanation**: Yu −0.22 (p = 0.79);
+   CAD −0.64 weighted (p = 0.38) and significantly better in macro F1 (−1.54, p = 0.036). Only on CAD's context-dependent pairs is
+   keeping the parent text slightly better (+1.65, n.s.).
+
+### How to state the contribution (honest version)
+- Supported: *LLM explanations improve a fine-tuned classifier significantly on both datasets (+3.1 Yu, +1.9 CAD), and the gain
+  depends on the explanation describing the right pair (shuffled control, significant).*
+- Supported: *A relational explanation can replace the parent text; reply + explanation is the most accurate fine-tuned
+  input on both datasets (Yu 62.19, CAD +2.55, macro +2.91).*
+- Trend only: *relational > generic, mainly on context-dependent replies* (CAD +1.74 there, −0.37 elsewhere; not significant).
+
+## Still needed to make "relational > generic" significant
+- More seeds (e.g. 10 on both datasets) for the llm / llm_generic / reply_llm variants; seed variance is part of the CI.
+- A pooled test across Yu and CAD (and a third dataset) instead of two separate small tests.
+- An interaction test on CAD: is (relational − generic) larger on context-dependent than on other pairs (+1.74 vs −0.37)?
+- Possibly reply + generic explanation as a further control for finding 4.
