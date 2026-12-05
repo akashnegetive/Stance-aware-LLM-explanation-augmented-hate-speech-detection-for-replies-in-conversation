@@ -12,6 +12,12 @@ interrupted Kaggle session continues where it stopped (copy the earlier file in 
 
 Example (Kaggle, 2 x T4):
   python generate_llm.py --out /kaggle/working/llm/llm_outputs.jsonl
+
+Control experiments (Phase 7), same output format:
+  --mode generic       the LLM sees only the reply and explains the reply itself (what earlier LLM-rationale work does:
+                       HARE, SHIELD, TARGE); no stance is asked, "stance" is written as "neutral".
+  --mode wrong_parent  the relation prompt, but each reply is shown with the parent of another pair from the same split
+                       (fixed random pairing, --pair_seed); the record keeps the reply's own idx and notes "parent_from".
 """
 
 import argparse
@@ -37,10 +43,34 @@ Return a JSON object with two keys:
 "explanation": one or two sentences on how the reply relates to the parent comment: what it responds to, who (if anyone) it targets, and any implied meaning or sarcasm.
 Do not say whether the reply is hateful or offensive. Return only the JSON object."""
 
+# Control: the same instructions about content, but only the reply is shown and explained (no relation to a parent).
+GENERIC_PROMPT = """Reddit comment:
+\"\"\"{target}\"\"\"
+
+Return a JSON object with one key:
+"explanation": one or two sentences on what the comment says: what it is about, who (if anyone) it targets, and any implied meaning or sarcasm.
+Do not say whether the comment is hateful or offensive. Return only the JSON object."""
+
 STANCES = ("support", "oppose", "neutral")
 
 
-def parse(text):
+def wrong_parents(pairs, seed):
+    """Give every pair the parent of a different pair from the same split (a fixed derangement)."""
+    import random
+    rng = random.Random(seed)
+    out = []
+    for split in sorted({x["split"] for x in pairs}):
+        group = [x for x in pairs if x["split"] == split]
+        order = list(range(len(group)))
+        rng.shuffle(order)
+        donor = {order[i]: order[(i + 1) % len(order)] for i in range(len(order))}  # cycle: never the own parent
+        for i, x in enumerate(group):
+            d = group[donor[i]] if len(group) > 1 else x
+            out.append({**x, "context": d["context"], "parent_from": d["idx"]})
+    return out
+
+
+def parse(text, need_stance=True):
     """Return (stance, explanation, parse_ok). Falls back to a regex when the JSON is malformed."""
     m = re.search(r"\{.*\}", text, re.S)
     if m:
@@ -48,6 +78,8 @@ def parse(text):
             obj = json.loads(m.group(0))
             stance = str(obj.get("stance", "")).strip().lower()
             expl = " ".join(str(obj.get("explanation", "")).split())
+            if not need_stance and expl:
+                return "neutral", expl, True
             if stance in STANCES and expl:
                 return stance, expl, True
         except json.JSONDecodeError:
@@ -114,6 +146,9 @@ def main():
     p.add_argument("--max_new_tokens", type=int, default=120)
     p.add_argument("--max_context_chars", type=int, default=1500)
     p.add_argument("--limit", type=int, default=0, help="only the first N pairs of each split (smoke test)")
+    p.add_argument("--mode", choices=["relation", "generic", "wrong_parent"], default="relation",
+                   help="relation = the main prompt; generic / wrong_parent = control experiments (see top of file)")
+    p.add_argument("--pair_seed", type=int, default=0, help="wrong_parent: seed of the random parent pairing")
     args = p.parse_args()
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -133,6 +168,8 @@ def main():
                     done.add((o["split"], o["idx"]))
 
     pairs = load_pairs(args.data_dir, args.splits, args.limit)
+    if args.mode == "wrong_parent":
+        pairs = wrong_parents(pairs, args.pair_seed)
     todo = [x for x in pairs if (x["split"], x["idx"]) not in done]
     print(f"{len(pairs)} pairs, {len(done)} already done, {len(todo)} to generate")
     if not todo:
@@ -141,23 +178,28 @@ def main():
     tok, model = load_llm(args.model)
 
     def messages(x):
+        if args.mode == "generic":
+            return [{"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": GENERIC_PROMPT.format(target=x["target"])}]
         return [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": PROMPT.format(context=x["context"][:args.max_context_chars],
                                                           target=x["target"])}]
 
     # Similar lengths in a batch waste less padding.
-    todo.sort(key=lambda x: len(x["context"]) + len(x["target"]))
+    todo.sort(key=lambda x: (0 if args.mode == "generic" else len(x["context"])) + len(x["target"]))
     start, n_done, n_bad = time.time(), 0, 0
     with open(args.out, "a", encoding="utf-8") as f:
         for b in range(0, len(todo), args.batch_size):
             batch = todo[b:b + args.batch_size]
             texts = generate(tok, model, [messages(x) for x in batch], args.max_new_tokens)
             for x, text in zip(batch, texts):
-                stance, expl, ok = parse(text)
+                stance, expl, ok = parse(text, need_stance=args.mode != "generic")
                 n_bad += not ok
-                f.write(json.dumps({"split": x["split"], "idx": x["idx"], "stance": stance,
-                                    "explanation": expl, "parse_ok": ok, "raw": text.strip()},
-                                   ensure_ascii=False) + "\n")
+                rec = {"split": x["split"], "idx": x["idx"], "stance": stance,
+                       "explanation": expl, "parse_ok": ok, "raw": text.strip(), "mode": args.mode}
+                if "parent_from" in x:
+                    rec["parent_from"] = x["parent_from"]
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             f.flush()
             n_done += len(batch)
             rate = n_done / (time.time() - start)

@@ -281,3 +281,29 @@ Base and +explanation runs are reused; on CAD the hybrid is class-weighted, as i
 | Significance reports + summary (CPU) | ~5 min |
 
 Parts A (Yu) and B (CAD) are independent: to save GPU quota, run Part A first and look at the result.
+
+## Phase 7: control experiments, relational vs generic explanation (⏱ about 4.5–5 h)
+
+**Notebook:** `kaggle/phase7_controls.ipynb`, named `phase7-controls`.
+**Attach:** `phase3-ablation`, `phase3a-llm` and `phase5-cad`.
+
+Proves that the gain comes from explaining the **relation** to the parent, not from extra LLM text:
+- **Experiment 1, generic explanation:** the same LLM explains the reply alone, without seeing the parent
+  (`generate_llm.py --mode generic`), like earlier LLM-rationale work (HARE, SHIELD, TARGE).
+- **Experiment 2, controls:** shuffled explanations (another pair's explanation; `--explanation_variant shuffled`),
+  wrong-parent explanations (the reply explained against another pair's parent; `--mode wrong_parent`), and
+  reply + explanation without the parent text (`reply_llm` variant).
+Base and + explanation runs are reused. Expected if the claim holds: relational > generic ≈ shuffled ≈ wrong parent ≈ base, with the
+relational advantage largest on CAD's context-dependent pairs.
+
+1. Do checklist steps 1–5. The inputs cell must print the Yu and CAD run folders and both LLM files.
+2. **Smoke test** (~5–10 min): the printed lines should show sensible explanations with `"parse_ok": true`.
+3. Save & Run All. Part A (Yu) runs first; if the session stops, attach this notebook's last version and run again.
+4. Paste the summary (last cell) and `outputs/significance_weighted_f1.md` and `outputs_cad/significance_weighted_f1.md`.
+
+| Step | Time |
+|---|---|
+| Yu: generic + wrong-parent explanations (2 × 4,751 pairs) | ~1–1.25 h |
+| Yu: 4 controls × 5 seeds | ~2 h |
+| CAD: generic explanations (4,950 pairs) + 3 controls × 3 seeds | ~1.5 h |
+| Significance reports + summary (CPU) | ~5 min |

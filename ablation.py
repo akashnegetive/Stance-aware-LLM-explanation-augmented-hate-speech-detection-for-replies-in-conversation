@@ -27,6 +27,7 @@ VARIANTS = {
     "llm_stance": ["--use_explanation", "--stance_weight", "{w}"],
     "label": ["--use_llm_label"],
     "llm_label": ["--use_explanation", "--use_llm_label"],
+    "reply_llm": ["--input", "target", "--use_explanation"],  # control: explanation without the parent text
 }
 DEFAULT_VARIANTS = ["base", "llm", "stance", "llm_stance"]
 
@@ -38,6 +39,8 @@ def run_args(model, lr, variant, seed, args):
     a += [x.format(w=args.stance_weight) for x in VARIANTS[variant]]
     if "--use_explanation" in a or "--stance_weight" in a:
         a += ["--llm_file", args.llm_file]
+    if "--use_explanation" in a and args.explanation_variant:
+        a += ["--explanation_variant", args.explanation_variant]
     if "--use_llm_label" in a:
         a += ["--llm_label_file", args.llm_label_file]
         if args.llm_label_name:
@@ -59,6 +62,8 @@ def main():
     p.add_argument("--select_metric", choices=["macro_f1", "weighted_f1"], default="weighted_f1")
     p.add_argument("--llm_file", default="llm/llm_outputs.jsonl")
     p.add_argument("--llm_label_file", default=None, help="llm_classify.py raw.jsonl with train/val/test labels")
+    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
+                   help="control experiments: kind of explanation for the variants that use one (needs the matching --llm_file)")
     p.add_argument("--llm_label_name", default="",
                    help="name of the label source, e.g. 4shot (empty = original 2-shot labels); kept in run names")
     p.add_argument("--data_dir", default="data/counter_context/data")
@@ -85,7 +90,8 @@ def main():
                 with open(os.path.join(args.output_dir, name, "results.json")) as f:
                     results.setdefault((model, variant), []).append(json.load(f))
 
-    src = f", LLM labels: {args.llm_label_name}" if args.llm_label_name else ""
+    src = (f", LLM labels: {args.llm_label_name}" if args.llm_label_name else "") + \
+          (f", explanations: {args.explanation_variant}" if args.explanation_variant else "")
     lines = [f"# Ablation (selected on validation {args.select_metric}, stance weight {args.stance_weight:g}, "
              f"{len(args.seeds)} seeds{src})", "",
              "| model | variant | weighted F1 | Δ vs base | macro F1 | Δ vs base | hate F1 | neutral F1 | counter F1 |",
@@ -108,7 +114,7 @@ def main():
 
     report = "\n".join(lines)
     print(report)
-    suffix = (f"_{args.llm_label_name}" if args.llm_label_name else "") + ("_smoke" if args.limit else "")
+    suffix = "".join(f"_{x}" for x in (args.llm_label_name, args.explanation_variant) if x) + ("_smoke" if args.limit else "")
     with open(os.path.join(args.output_dir, f"ablation_{args.select_metric}{suffix}.md"), "w") as f:
         f.write(report + "\n")
 

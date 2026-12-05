@@ -34,6 +34,10 @@ def variant_name(cfg):
     parts = (["llm"] if expl else []) + (["stance"] if w else []) + (["label"] if lab else [])
     src = cfg.get("llm_label_name", "") if lab else ""
     parts += [src] if src else []  # e.g. llm_label_4shot: hybrid trained on 4-shot LLM labels
+    ev = cfg.get("explanation_variant", "") if expl else ""
+    parts += [ev] if ev else []  # controls: llm_generic, llm_wrongparent, llm_shuffled
+    if cfg.get("input") == "target":
+        parts = ["reply"] + parts  # reply_llm: explanation without the parent text
     return ("_".join(parts) or "base") + (f" (w={w:g})" if w and w != 0.5 else "")
 
 
@@ -57,7 +61,9 @@ def load_runs(dirs, select_metric):
                     llm_baselines.setdefault(r["run_name"], (r, pred_path))
                 continue
             cfg = {**defaults, **r["args"]}
-            if cfg["limit"] or cfg["input"] != "context_target" or cfg["select_metric"] != select_metric:
+            # reply-only runs are kept only with an explanation (the reply_llm control); plain reply-only is Phase 1
+            reply_ctrl = cfg["input"] == "target" and cfg["use_explanation"]
+            if cfg["limit"] or (cfg["input"] != "context_target" and not reply_ctrl) or cfg["select_metric"] != select_metric:
                 continue
             runs.setdefault(r["run_name"], (cfg, r, pred_path))  # the same run may be attached twice
     return runs, llm_baselines
@@ -153,7 +159,7 @@ def main():
     for cfg, r, pred_path in runs.values():
         key_cfg = {k: v for k, v in cfg.items()
                    if k not in NON_TRAINING_ARGS | {"seed", "use_explanation", "stance_weight", "use_llm_label",
-                                                     "llm_label_name"}}
+                                                     "llm_label_name", "explanation_variant", "input"}}
         key = json.dumps(key_cfg, sort_keys=True)
         var = variant_name(cfg)
         groups.setdefault(key, {}).setdefault(var, {})[cfg["seed"]] = (r, pred_path)

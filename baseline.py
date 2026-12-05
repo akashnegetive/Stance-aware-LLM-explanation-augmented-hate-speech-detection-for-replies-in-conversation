@@ -16,6 +16,10 @@ Ablation features (need an LLM file from generate_llm.py):
                       (LLM labels), loss = CE(hate) + W * CE(stance). W = 0 is exactly the base model.
   --use_llm_label     hybrid: append the few-shot LLM's own predicted label (llm_classify.py raw.jsonl,
                       given with --llm_label_file) to the input; the encoder learns when to trust it.
+  --explanation_variant V
+                      control experiments (Phase 7), part of the run name: generic / wrongparent = the --llm_file holds
+                      reply-only or wrong-parent explanations (generate_llm.py --mode); shuffled = each pair gets the
+                      explanation of another pair from the same split (fixed permutation), i.e. same text style, wrong content.
   --llm_label_name N  which LLM labels these are (e.g. 4shot); empty = the original 2-shot labels. Part of the
                       run name, so hybrids trained on different label files are cached separately.
 
@@ -79,6 +83,16 @@ def attach_llm_outputs(rows, split, llm):
         out = llm[(split, r["idx"])]
         r["explanation"] = out["explanation"]
         r["stance"] = STANCE_IDS[out["stance"]]
+
+
+def shuffle_explanations(rows, seed=0):
+    """Control: give every row the explanation of another row (fixed derangement, independent of the training seed)."""
+    rng = random.Random(seed)
+    order = list(range(len(rows)))
+    rng.shuffle(order)
+    expl = [r["explanation"] for r in rows]
+    for i in range(len(order)):
+        rows[order[i]]["explanation"] = expl[order[(i + 1) % len(order)]] if len(rows) > 1 else expl[order[i]]
 
 
 def attach_llm_labels(rows, split, labels):
@@ -170,7 +184,7 @@ NON_TRAINING_ARGS = {"data_dir", "output_dir", "prev_results", "keep_checkpoint"
 # Settings that get a tag in the run name when changed from their default,
 # so tuning and ablation runs never overwrite the default-setting runs.
 TUNABLE_ARGS = {"dataset": "ds-", "use_explanation": "expl", "stance_weight": "stance", "use_llm_label": "lab",
-                "llm_label_name": "src-",
+                "llm_label_name": "src-", "explanation_variant": "ex-",
                 "lr": "lr", "batch_size": "bs", "epochs": "ep", "max_len": "len",
                 "warmup_ratio": "wu", "weight_decay": "wd", "patience": "pat", "select_metric": "sel",
                 "class_weights": "cw-", "limit": "lim"}
@@ -265,6 +279,8 @@ def build_parser():
                    help="weight the classification loss by inverse class frequency (balanced) or its square root")
     p.add_argument("--llm_label_file", default=None, help="raw.jsonl from llm_classify.py --splits train val test")
     p.add_argument("--use_llm_label", action="store_true", help="append the few-shot LLM's predicted label to the input")
+    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
+                   help="control experiments: which kind of explanation is used (empty = the relational explanation)")
     p.add_argument("--llm_label_name", default="",
                    help="name of the label source (e.g. 4shot); empty = the original 2-shot labels")
     p.add_argument("--limit", type=int, default=0, help="use only the first N pairs of each split (smoke tests)")
@@ -285,6 +301,8 @@ def main():
         p.error("--use_explanation / --stance_weight need --llm_file")
     if args.use_llm_label and not args.llm_label_file:
         p.error("--use_llm_label needs --llm_label_file")
+    if args.explanation_variant and not args.use_explanation:
+        p.error("--explanation_variant only applies with --use_explanation")
     if args.llm_label_name and not args.use_llm_label:
         p.error("--llm_label_name only applies with --use_llm_label")
     if (uses_llm or args.use_llm_label) and args.use_silver:
@@ -316,6 +334,8 @@ def main():
         llm = read_llm_file(args.llm_file)
         for split, rows in (("train", train), ("val", val), ("test", test)):
             attach_llm_outputs(rows, split, llm)
+            if args.explanation_variant == "shuffled":
+                shuffle_explanations(rows)
     if args.use_llm_label:
         labels = read_llm_file(args.llm_label_file)
         for split, rows in (("train", train), ("val", val), ("test", test)):
