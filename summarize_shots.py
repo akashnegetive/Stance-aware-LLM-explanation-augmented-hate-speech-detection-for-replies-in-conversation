@@ -20,7 +20,8 @@ VARIANT_NAMES = {"base": "RoBERTa base", "llm": "+ explanation", "label": "+ LLM
                  "llm_generic": "+ generic explanation (reply only, control)",
                  "llm_wrongparent": "+ wrong-parent explanation (control)",
                  "llm_shuffled": "+ shuffled explanation (control)",
-                 "reply_llm": "reply + explanation, no parent text (control)"}
+                 "reply_llm": "reply + explanation, no parent text (control)",
+                 "reply_llm_generic": "reply + generic explanation, no parent text (control)"}
 
 
 def main():
@@ -69,7 +70,7 @@ def main():
         vals = np.array(list(llm[shots].values()))
         lines.append(f"| LLM alone, {shots}-shot | {len(vals)} example set(s) | {vals[:, 0].mean():.2f} ± {vals[:, 0].std():.2f} | "
                      f"{vals[:, 1].mean():.2f} ± {vals[:, 1].std():.2f} |")
-    order = ["base", "llm", "label", "llm_label", "llm_generic", "llm_wrongparent", "llm_shuffled", "reply_llm"]
+    order = ["base", "llm", "label", "llm_label", "llm_generic", "llm_wrongparent", "llm_shuffled", "reply_llm", "reply_llm_generic"]
     for (var, src) in sorted(ft, key=lambda k: (order.index(k[0]) if k[0] in order else 9, k[1])):
         vals = np.array(list(ft[(var, src)].values()))
         label = VARIANT_NAMES.get(var, var) + (f", {re.sub(r'(\d)shot', r'\1-shot', src)} labels" if src else "")

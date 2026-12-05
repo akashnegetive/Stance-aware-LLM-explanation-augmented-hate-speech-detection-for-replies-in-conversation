@@ -16,6 +16,7 @@ using its **parent comment** as context.
 | `--class_weights` (baseline/ablation) | balanced / sqrt inverse-frequency loss weights for rare classes (Phase 5b) |
 | `--llm_label_name` (baseline/ablation) | names the LLM label file (e.g. `4shot`) so hybrids trained on different labels are cached separately (Phase 6) |
 | `generate_llm.py --mode generic / wrong_parent`, `--explanation_variant` | Phase 7 controls: reply-only, wrong-parent and shuffled explanations |
+| `relation_tests.py`, `kaggle/phase8_relation.ipynb` | Phase 8: relational vs generic with 10 seeds, reply-only comparison, CAD interaction test and pooled test |
 | `summarize_shots.py` | Phase 6: LLM alone (0/2/4-shot) vs fine-tuned variants in one table per dataset |
 | `aggregate.py` | mean ± std table over all finished runs |
 | `kaggle/*.ipynb` | One Kaggle notebook per phase; see [KAGGLE_GUIDE.md](KAGGLE_GUIDE.md) |

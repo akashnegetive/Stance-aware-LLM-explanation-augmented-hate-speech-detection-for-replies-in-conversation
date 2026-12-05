@@ -316,3 +316,28 @@ relational advantage largest on CAD's context-dependent pairs.
 Re-reads the saved Phase 7 predictions and tests the relational explanation directly against each control
 (generic, wrong parent, shuffled, reply + explanation) on the same seeds, overall and on CAD's context-dependent pairs.
 Save & Run All, then paste the two printed tables ("Relational explanation vs controls").
+
+## Phase 8: relational vs generic, more seeds + reply-only + better tests (⏱ about 4–4.5 h)
+
+**Notebook:** `kaggle/phase8_relation.ipynb`, named `phase8-relation`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3-ablation`, `phase3a-llm`, `phase5-cad`, `phase7-controls`.
+
+Phase 7b showed relational > generic everywhere, but not significantly. This phase tries to settle it:
+1. **10 seeds** on both datasets for base / + relational / + generic (Yu had 5, CAD 3).
+2. **reply + generic explanation, no parent text** (new variant `reply_llm_generic`), compared with reply + relational:
+   without the parent text, the context reaches RoBERTa only through the relational explanation.
+3. `relation_tests.py` (CPU): per-dataset tests (bootstrap + t-test over 10 seeds), a CAD **interaction** test
+   (is relational − generic larger on context-dependent pairs?) and one test **pooled** over Yu and CAD.
+
+No new LLM generation. Yu trains on GPU 0 and CAD on GPU 1 in parallel; the training cell prints progress every 5 min.
+
+1. Do checklist steps 1–5. The inputs cell must print four LLM files (Yu, CAD, Yu generic, CAD generic).
+2. **Smoke test** (~3 min) must finish without errors.
+3. Save & Run All. If the session stops, attach this notebook's last version and run again (finished runs are reused).
+4. Paste the output of `relation_tests.py` and of the two summary tables.
+
+| Step | Time |
+|---|---|
+| Yu (GPU 0): 30 runs | ~3 h |
+| CAD (GPU 1, parallel): 38 runs | ~4 h |
+| Tests + summary (CPU) | ~10 min |
