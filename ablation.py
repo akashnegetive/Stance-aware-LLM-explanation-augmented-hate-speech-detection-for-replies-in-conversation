@@ -39,6 +39,8 @@ def run_args(model, lr, variant, seed, args):
     a += [x.format(w=args.stance_weight) for x in VARIANTS[variant]]
     if "--use_explanation" in a or "--stance_weight" in a:
         a += ["--llm_file", args.llm_file]
+    if ("--use_explanation" in a or "--stance_weight" in a) and args.explainer_name:
+        a += ["--explainer_name", args.explainer_name]
     if "--use_explanation" in a and args.explanation_variant:
         a += ["--explanation_variant", args.explanation_variant]
     if "--use_llm_label" in a:
@@ -64,6 +66,8 @@ def main():
     p.add_argument("--llm_label_file", default=None, help="llm_classify.py raw.jsonl with train/val/test labels")
     p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
                    help="control experiments: kind of explanation for the variants that use one (needs the matching --llm_file)")
+    p.add_argument("--explainer_name", default="",
+                   help="name of the LLM that wrote --llm_file (e.g. llama); empty = Qwen2.5-7B-Instruct; kept in run names")
     p.add_argument("--llm_label_name", default="",
                    help="name of the label source, e.g. 4shot (empty = original 2-shot labels); kept in run names")
     p.add_argument("--data_dir", default="data/counter_context/data")
@@ -91,7 +95,8 @@ def main():
                     results.setdefault((model, variant), []).append(json.load(f))
 
     src = (f", LLM labels: {args.llm_label_name}" if args.llm_label_name else "") + \
-          (f", explanations: {args.explanation_variant}" if args.explanation_variant else "")
+          (f", explanations: {args.explanation_variant}" if args.explanation_variant else "") + \
+          (f", explainer: {args.explainer_name}" if args.explainer_name else "")
     lines = [f"# Ablation (selected on validation {args.select_metric}, stance weight {args.stance_weight:g}, "
              f"{len(args.seeds)} seeds{src})", "",
              "| model | variant | weighted F1 | Δ vs base | macro F1 | Δ vs base | hate F1 | neutral F1 | counter F1 |",
@@ -114,7 +119,7 @@ def main():
 
     report = "\n".join(lines)
     print(report)
-    suffix = "".join(f"_{x}" for x in (args.llm_label_name, args.explanation_variant) if x) + ("_smoke" if args.limit else "")
+    suffix = "".join(f"_{x}" for x in (args.llm_label_name, args.explanation_variant, args.explainer_name) if x) + ("_smoke" if args.limit else "")
     with open(os.path.join(args.output_dir, f"ablation_{args.select_metric}{suffix}.md"), "w") as f:
         f.write(report + "\n")
 

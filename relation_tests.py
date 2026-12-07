@@ -68,8 +68,11 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-5)
     ap.add_argument("--select_metric", default="weighted_f1")
     ap.add_argument("--n_boot", type=int, default=5000)
+    ap.add_argument("--explainer", default="", help="LLM that wrote the explanations (e.g. llama); empty = Qwen2.5-7B")
     ap.add_argument("--out", default="outputs/relation_tests.md")
     args = ap.parse_args()
+    sfx = f"_{args.explainer}" if args.explainer else ""
+    pairs = [(a + sfx, b + sfx, desc) for a, b, desc in PAIRS]
     rng = np.random.default_rng(0)
 
     data = {"Yu et al.": collect(args.yu_dirs, "yu2022", args.model, args.lr, "none", args.select_metric),
@@ -80,14 +83,14 @@ def main():
             o = json.loads(line)
             ctx[o["idx"]] = bool(o.get("context_dependent"))
 
-    lines = [f"# Phase 8: relational vs generic explanation ({args.model}, lr {args.lr:g}, selected on validation "
-             f"{args.select_metric})", "",
+    lines = [f"# Relational vs generic explanation, explanations by {args.explainer or 'Qwen2.5-7B-Instruct'} "
+             f"({args.model}, lr {args.lr:g}, selected on validation {args.select_metric})", "",
              f"Δ = relational − generic (positive = relational better), mean over the shared seeds; paired bootstrap over test "
              f"pairs ({args.n_boot} samples, 95% CI); t-test = paired t-test over seeds on test F1.", "",
-             "## Runs found (seeds per variant)", "", "| dataset | " + " | ".join(v for a, b, _ in PAIRS for v in (a, b)) + " | base |",
-             "|---|" + "---|" * (2 * len(PAIRS) + 1)]
+             "## Runs found (seeds per variant)", "", "| dataset | " + " | ".join(v for a, b, _ in pairs for v in (a, b)) + " | base |",
+             "|---|" + "---|" * (2 * len(pairs) + 1)]
     for ds, runs in data.items():
-        lines.append(f"| {ds} | " + " | ".join(str(len(runs.get(v, {}))) for a, b, _ in PAIRS for v in (a, b))
+        lines.append(f"| {ds} | " + " | ".join(str(len(runs.get(v, {}))) for a, b, _ in pairs for v in (a, b))
                      + f" | {len(runs.get('base', {}))} |")
     lines.append("")
 
@@ -97,7 +100,7 @@ def main():
               "| seeds better (W) | t-test p (W) | t-test p (macro) |", "|---|---|---|---|---|---|---|---|---|---|"]
     boots = {}  # (dataset, pair, subset) -> (full, samples)
     for ds, runs in data.items():
-        for a, b, desc in PAIRS:
+        for a, b, desc in pairs:
             if a not in runs or b not in runs:
                 lines.append(f"| {ds} | {desc} | 0 | – | – | missing runs | | | | |")
                 continue
@@ -131,7 +134,7 @@ def main():
               "Interaction = Δ(context-dependent) − Δ(other); the two subsets are resampled independently.", "",
               "| input | Δ context-dependent [95% CI], p | Δ other [95% CI], p | interaction, weighted F1 [95% CI], p "
               "| interaction, macro F1 [95% CI], p |", "|---|---|---|---|---|"]
-    for a, b, desc in PAIRS:
+    for a, b, desc in pairs:
         if ("CAD", a, "context-dependent") not in boots:
             lines.append(f"| {desc} | missing | | | |")
             continue
@@ -146,7 +149,7 @@ def main():
               "Statistic = mean of the two per-dataset Δs (equal weight); each dataset resampled on its own.", "",
               "| input | Δ Yu | Δ CAD | pooled Δ weighted F1 [95% CI], p | pooled Δ macro F1 [95% CI], p |",
               "|---|---|---|---|---|"]
-    for a, b, desc in PAIRS:
+    for a, b, desc in pairs:
         if ("Yu et al.", a, "all") not in boots or ("CAD", a, "all") not in boots:
             lines.append(f"| {desc} | missing | | | |")
             continue

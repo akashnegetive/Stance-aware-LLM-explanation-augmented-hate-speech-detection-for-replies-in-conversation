@@ -341,3 +341,36 @@ No new LLM generation. Yu trains on GPU 0 and CAD on GPU 1 in parallel; the trai
 | Yu (GPU 0): 30 runs | ~3 h |
 | CAD (GPU 1, parallel): 38 runs | ~4 h |
 | Tests + summary (CPU) | ~10 min |
+
+## Phase 9: a second LLM writes the explanations (⏱ about 5 h)
+
+**Notebook:** `kaggle/phase9_second_llm.ipynb`, named `phase9-second-llm`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase5-cad`, `phase8-relation`.
+
+Llama-3.1-8B-Instruct writes relational and generic explanations for Yu and CAD; RoBERTa is trained on reply + explanation
+(10 seeds, both variants). `relation_tests.py --explainer llama` and `compare_runs.py` then test Llama relational vs
+RoBERTa only, vs Qwen relational and vs Llama generic.
+
+**One-time setup (gated model):** accept the licence of `meta-llama/Llama-3.1-8B-Instruct` on huggingface.co, create a
+read token, and add it in the notebook under Add-ons → Secrets as `HF_TOKEN` (switched on). Without access, set
+`LLM2, NAME = "allenai/OLMo-2-1124-7B-Instruct", "olmo"` in the inputs cell.
+
+1. Do checklist steps 1–5; the inputs cell must print "HF_TOKEN loaded".
+2. **Smoke test** (~5–10 min): the printed lines should show sensible explanations.
+3. Save & Run All. If the session stops, attach this notebook's last version and run again.
+4. Paste the outputs of the last two cells.
+
+## Phase 10: fine-tuned LLM baseline, Qwen2.5-7B with QLoRA (⏱ about 5–6 h)
+
+**Notebook:** `kaggle/phase10_lora.ipynb`, named `phase10-lora`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase5-cad`, `phase6-4shot`, `phase8-relation`.
+
+`lora_classify.py` trains Qwen2.5-7B-Instruct itself as a 3-class classifier (4-bit, LoRA r = 16, 2 epochs, 3 seeds) on
+parent + reply, and on reply + Qwen explanation. `compare_runs.py` compares it with RoBERTa only, our main model and the
+prompted LLM (2-shot / 4-shot), with training time per run.
+
+1. Do checklist steps 1–5. The pip cell installs `peft` and `bitsandbytes`.
+2. **Smoke test** (~10 min, mostly the model download) must end with a "test weighted F1" line.
+3. Save & Run All. Parent + reply runs come first, so a stopped session still has the main baseline; attach this
+   notebook's last version and run again to finish.
+4. Paste the outputs of the last cell.

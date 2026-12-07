@@ -36,6 +36,8 @@ def variant_name(cfg):
     parts += [src] if src else []  # e.g. llm_label_4shot: hybrid trained on 4-shot LLM labels
     ev = cfg.get("explanation_variant", "") if expl else ""
     parts += [ev] if ev else []  # controls: llm_generic, llm_wrongparent, llm_shuffled
+    xm = cfg.get("explainer_name", "") if (expl or w) else ""
+    parts += [xm] if xm else []  # explanations from another LLM: llm_llama, reply_llm_generic_llama
     if cfg.get("input") == "target":
         parts = ["reply"] + parts  # reply_llm: explanation without the parent text
     return ("_".join(parts) or "base") + (f" (w={w:g})" if w and w != 0.5 else "")
@@ -59,6 +61,8 @@ def load_runs(dirs, select_metric):
             pred_path = os.path.join(os.path.dirname(path), "test_predictions.jsonl")
             if not os.path.isfile(pred_path):
                 continue
+            if r.get("system") == "lora":
+                continue  # fine-tuned LLM runs: compared with compare_runs.py
             if r.get("system") == "llm_baseline":
                 if not r["args"].get("limit"):
                     llm_baselines.setdefault(r["run_name"], (r, pred_path))
@@ -162,7 +166,7 @@ def main():
     for cfg, r, pred_path in runs.values():
         key_cfg = {k: v for k, v in cfg.items()
                    if k not in NON_TRAINING_ARGS | {"seed", "use_explanation", "stance_weight", "use_llm_label",
-                                                     "llm_label_name", "explanation_variant", "input"}}
+                                                     "llm_label_name", "explanation_variant", "explainer_name", "input"}}
         key = json.dumps(key_cfg, sort_keys=True)
         var = variant_name(cfg)
         groups.setdefault(key, {}).setdefault(var, {})[cfg["seed"]] = (r, pred_path)

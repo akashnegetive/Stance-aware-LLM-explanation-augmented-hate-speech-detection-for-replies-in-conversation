@@ -22,6 +22,8 @@ Ablation features (need an LLM file from generate_llm.py):
                       explanation of another pair from the same split (fixed permutation), i.e. same text style, wrong content.
   --llm_label_name N  which LLM labels these are (e.g. 4shot); empty = the original 2-shot labels. Part of the
                       run name, so hybrids trained on different label files are cached separately.
+  --explainer_name N  which LLM wrote the --llm_file (e.g. llama); empty = the original Qwen2.5-7B-Instruct file.
+                      Part of the run name, so explanations from different LLMs are cached separately.
 
 Runs are cached: if <output_dir>/<run>/results.json (or the same file under any --prev_results
 directory) exists with the same training settings, the run is skipped instead of retrained.
@@ -184,7 +186,7 @@ NON_TRAINING_ARGS = {"data_dir", "output_dir", "prev_results", "keep_checkpoint"
 # Settings that get a tag in the run name when changed from their default,
 # so tuning and ablation runs never overwrite the default-setting runs.
 TUNABLE_ARGS = {"dataset": "ds-", "use_explanation": "expl", "stance_weight": "stance", "use_llm_label": "lab",
-                "llm_label_name": "src-", "explanation_variant": "ex-",
+                "llm_label_name": "src-", "explanation_variant": "ex-", "explainer_name": "xm-",
                 "lr": "lr", "batch_size": "bs", "epochs": "ep", "max_len": "len",
                 "warmup_ratio": "wu", "weight_decay": "wd", "patience": "pat", "select_metric": "sel",
                 "class_weights": "cw-", "limit": "lim"}
@@ -281,6 +283,8 @@ def build_parser():
     p.add_argument("--use_llm_label", action="store_true", help="append the few-shot LLM's predicted label to the input")
     p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
                    help="control experiments: which kind of explanation is used (empty = the relational explanation)")
+    p.add_argument("--explainer_name", default="",
+                   help="name of the LLM that wrote --llm_file (e.g. llama); empty = Qwen2.5-7B-Instruct; kept in run names")
     p.add_argument("--llm_label_name", default="",
                    help="name of the label source (e.g. 4shot); empty = the original 2-shot labels")
     p.add_argument("--limit", type=int, default=0, help="use only the first N pairs of each split (smoke tests)")
@@ -303,6 +307,8 @@ def main():
         p.error("--use_llm_label needs --llm_label_file")
     if args.explanation_variant and not args.use_explanation:
         p.error("--explanation_variant only applies with --use_explanation")
+    if args.explainer_name and not uses_llm:
+        p.error("--explainer_name only applies with --use_explanation / --stance_weight")
     if args.llm_label_name and not args.use_llm_label:
         p.error("--llm_label_name only applies with --use_llm_label")
     if (uses_llm or args.use_llm_label) and args.use_silver:

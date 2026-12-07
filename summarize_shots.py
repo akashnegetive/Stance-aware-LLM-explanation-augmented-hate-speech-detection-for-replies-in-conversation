@@ -59,6 +59,8 @@ def main():
             var = var.strip("_") or "base"
             if a.get("use_explanation") and a.get("explanation_variant"):
                 var += "_" + a["explanation_variant"]
+            if (a.get("use_explanation") or a.get("stance_weight")) and a.get("explainer_name"):
+                var += "_" + a["explainer_name"]
             if a.get("input") == "target":
                 var = "reply_" + var
             src = (a.get("llm_label_name") or "2shot") if lab else ""
