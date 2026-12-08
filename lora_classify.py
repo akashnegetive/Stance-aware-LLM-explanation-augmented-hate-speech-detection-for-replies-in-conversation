@@ -14,6 +14,7 @@ in the same format as baseline.py, so compare_runs.py can test it against any ot
 
 import argparse
 import json
+import math
 import os
 import shutil
 
@@ -140,14 +141,24 @@ def main():
         return {"weighted_f1": f1_score(labels, preds, average="weighted"),
                 "macro_f1": f1_score(labels, preds, average="macro"), "accuracy": float((preds == labels).mean())}
 
-    targs = TrainingArguments(
+    # Settings are passed only if this transformers version knows them (names change between versions).
+    import inspect
+    steps = math.ceil(len(ds["train"]) / (args.batch_size * args.grad_accum)) * args.epochs
+    wanted = dict(
         output_dir=os.path.join(out_dir, "ckpt"), num_train_epochs=args.epochs, learning_rate=args.lr,
         per_device_train_batch_size=args.batch_size, gradient_accumulation_steps=args.grad_accum,
-        per_device_eval_batch_size=8, warmup_ratio=0.05, weight_decay=0.0, lr_scheduler_type="linear",
-        fp16=True, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        optim="paged_adamw_8bit", group_by_length=True,
+        per_device_eval_batch_size=8, warmup_steps=max(1, int(0.05 * steps)), weight_decay=0.0,
+        lr_scheduler_type="linear", fp16=True, gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False}, optim="paged_adamw_8bit", group_by_length=True,
         eval_strategy="epoch", save_strategy="epoch", save_total_limit=1, load_best_model_at_end=True,
         metric_for_best_model="weighted_f1", greater_is_better=True, logging_steps=25, report_to="none", seed=args.seed)
+    known = set(inspect.signature(TrainingArguments.__init__).parameters)
+    if "eval_strategy" not in known and "evaluation_strategy" in known:
+        wanted["evaluation_strategy"] = wanted.pop("eval_strategy")
+    skipped = sorted(k for k in wanted if k not in known)
+    if skipped:
+        print("TrainingArguments: not supported by this transformers version, skipped:", skipped)
+    targs = TrainingArguments(**{k: v for k, v in wanted.items() if k in known})
     trainer = Trainer(model=model, args=targs, train_dataset=ds["train"], eval_dataset=ds["val"],
                       data_collator=DataCollatorWithPadding(tok), compute_metrics=metrics)
     train_out = trainer.train()
