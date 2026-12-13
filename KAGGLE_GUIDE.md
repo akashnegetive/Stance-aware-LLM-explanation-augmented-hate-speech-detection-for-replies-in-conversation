@@ -347,17 +347,15 @@ No new LLM generation. Yu trains on GPU 0 and CAD on GPU 1 in parallel; the trai
 **Notebook:** `kaggle/phase9_second_llm.ipynb`, named `phase9-second-llm`. **Accelerator:** GPU T4 x2, Internet on.
 **Attach:** `phase5-cad`, `phase8-relation` (run 2 also: this notebook's last version).
 
-Two more LLM families write relational and generic explanations for Yu and CAD: Llama-3.1-8B-Instruct (Meta) and
-Mistral-7B-Instruct-v0.3 (Mistral AI). RoBERTa is trained on reply + explanation (10 seeds, both variants).
-`relation_tests.py --explainer <llm>` and `compare_runs.py` then test each LLM vs RoBERTa only, vs Qwen, and relational
-vs generic; the last cell puts Qwen, Llama and Mistral side by side.
+Two more LLMs from other organisations write relational and generic explanations for Yu and CAD:
+OLMo-2-7B-Instruct (Allen Institute for AI) and Phi-3.5-mini-instruct (Microsoft). Both are open without a licence click
+or token. RoBERTa is trained on reply + explanation (10 seeds, both variants). `relation_tests.py --explainer <llm>` and
+`compare_runs.py` then test each LLM vs RoBERTa only, vs Qwen, and relational vs generic; the last cell puts all LLMs
+side by side. (Llama / Mistral also work with an approved licence and an `HF_TOKEN` secret.)
 
-**One-time setup (gated models):** accept the licences of `meta-llama/Llama-3.1-8B-Instruct` and
-`mistralai/Mistral-7B-Instruct-v0.3` on huggingface.co, create a read token, and add it in the notebook under
-Add-ons → Secrets as `HF_TOKEN` (switched on). Ungated fallback: `WHICH = "olmo"`.
-
-1. Run 1: `WHICH = "llama"` in the inputs cell; Save & Run All. The inputs cell must print "HF_TOKEN loaded".
-2. Run 2: set `WHICH = "mistral"`, attach this notebook's last version, Save & Run All.
+1. Run 1: `WHICH = "olmo"` in the inputs cell; Save & Run All. The smoke test should print sensible explanations and
+   "parsed OK: 3 of 3" (or close).
+2. Run 2: set `WHICH = "phi"`, attach this notebook's last version, Save & Run All.
 3. If a session stops, attach this notebook's last version and run again (finished work is reused).
 4. After each run, paste the outputs of the last two cells.
 
