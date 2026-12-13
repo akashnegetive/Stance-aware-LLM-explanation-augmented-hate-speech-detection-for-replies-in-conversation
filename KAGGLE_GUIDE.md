@@ -373,3 +373,13 @@ prompted LLM (2-shot / 4-shot), with training time per run.
 3. Save & Run All. Parent + reply runs come first, so a stopped session still has the main baseline; attach this
    notebook's last version and run again to finish.
 4. Paste the outputs of the last cell.
+
+## Phase 12a: HASOC password check and ICHCL (Hinglish) pairs (⏱ about 1 min, CPU)
+
+**Notebook:** `kaggle/phase12a_ichcl_check.ipynb`, named `phase12a-ichcl`. **Accelerator:** None, Internet on.
+**Secret:** `HASOC_PASSWORD` = the HASOC 2021 ICHCL password (never in the notebook, chat or GitHub).
+
+`prepare_ichcl.py --download` fetches the official encrypted ICHCL 2021 training zip, opens it with the password and
+writes parent → reply pairs (comment → post, reply → post + comment; HOF → hate, NONE → neutral), split by conversation
+into train / val / test (about 70 / 15 / 15; the official test labels are not public). Look for `PASSWORD OK`.
+
