@@ -117,7 +117,7 @@ def generate(tok, model, conversations, max_new_tokens):
     """Greedy-decode one answer per chat (a list of {"role", "content"} messages).
 
     Long prompts (e.g. many few-shot examples) can exhaust GPU memory; the batch is then split in
-    halves and retried, down to one chat at a time.
+    halves and retried, down to one chat at a time. A single chat that still does not fit gives None.
     """
     prompts = [chat_prompt(tok, m) for m in conversations]
     enc = tok(prompts, return_tensors="pt", padding=True).to(model.device)
@@ -128,7 +128,8 @@ def generate(tok, model, conversations, max_new_tokens):
         del enc
         torch.cuda.empty_cache()
         if len(conversations) == 1:
-            raise
+            print("out of GPU memory on a single chat; it is retried with shorter text", flush=True)
+            return [None]
         half = len(conversations) // 2
         print(f"out of GPU memory with batch {len(conversations)}; retrying as {half} + {len(conversations) - half}",
               flush=True)
@@ -190,13 +191,22 @@ def main():
 
     tok, model = load_llm(args.model)
 
-    def messages(x):
+    def messages(x, max_target=None, max_context=args.max_context_chars):
+        target = x["target"] if max_target is None else x["target"][:max_target]
         if args.mode == "generic":
             return [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": GENERIC_PROMPT.format(target=x["target"])}]
+                    {"role": "user", "content": GENERIC_PROMPT.format(target=target)}]
         return [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": PROMPT.format(context=x["context"][:args.max_context_chars],
-                                                          target=x["target"])}]
+                {"role": "user", "content": PROMPT.format(context=x["context"][:max_context], target=target)}]
+
+    def shortened(x):
+        """A chat too long for GPU memory: retry with the reply and parent cut shorter (marked in the output)."""
+        for chars in (3000, 1500, 750):
+            text = generate(tok, model, [messages(x, chars, min(args.max_context_chars, chars))],
+                            args.max_new_tokens)[0]
+            if text is not None:
+                return text, chars
+        raise RuntimeError(f"pair {x['split']}/{x['idx']} does not fit in GPU memory even when shortened")
 
     # Similar lengths in a batch waste less padding.
     todo.sort(key=lambda x: (0 if args.mode == "generic" else len(x["context"])) + len(x["target"]))
@@ -206,10 +216,15 @@ def main():
             batch = todo[b:b + args.batch_size]
             texts = generate(tok, model, [messages(x) for x in batch], args.max_new_tokens)
             for x, text in zip(batch, texts):
+                cut = None
+                if text is None:
+                    text, cut = shortened(x)
                 stance, expl, ok = parse(text, need_stance=args.mode != "generic")
                 n_bad += not ok
                 rec = {"split": x["split"], "idx": x["idx"], "stance": stance,
                        "explanation": expl, "parse_ok": ok, "raw": text.strip(), "mode": args.mode}
+                if cut:
+                    rec["shortened_to_chars"] = cut
                 if "parent_from" in x:
                     rec["parent_from"] = x["parent_from"]
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
