@@ -100,13 +100,26 @@ def load_llm(name):
     return tok, model
 
 
+def chat_prompt(tok, messages):
+    """Chat template; for models whose template has no system role (e.g. some Mistral versions), the system text is
+    put in front of the first user message instead."""
+    try:
+        return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    except Exception:
+        if not messages or messages[0]["role"] != "system":
+            raise
+        system, rest = messages[0]["content"], [dict(m) for m in messages[1:]]
+        rest[0]["content"] = system + "\n\n" + rest[0]["content"]
+        return tok.apply_chat_template(rest, tokenize=False, add_generation_prompt=True)
+
+
 def generate(tok, model, conversations, max_new_tokens):
     """Greedy-decode one answer per chat (a list of {"role", "content"} messages).
 
     Long prompts (e.g. many few-shot examples) can exhaust GPU memory; the batch is then split in
     halves and retried, down to one chat at a time.
     """
-    prompts = [tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in conversations]
+    prompts = [chat_prompt(tok, m) for m in conversations]
     enc = tok(prompts, return_tensors="pt", padding=True).to(model.device)
     try:
         with torch.no_grad():

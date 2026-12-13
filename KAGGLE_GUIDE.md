@@ -342,23 +342,24 @@ No new LLM generation. Yu trains on GPU 0 and CAD on GPU 1 in parallel; the trai
 | CAD (GPU 1, parallel): 38 runs | ~4 h |
 | Tests + summary (CPU) | ~10 min |
 
-## Phase 9: a second LLM writes the explanations (⏱ about 5 h)
+## Phase 9: other LLMs write the explanations (⏱ about 5 h per LLM, two runs)
 
 **Notebook:** `kaggle/phase9_second_llm.ipynb`, named `phase9-second-llm`. **Accelerator:** GPU T4 x2, Internet on.
-**Attach:** `phase5-cad`, `phase8-relation`.
+**Attach:** `phase5-cad`, `phase8-relation` (run 2 also: this notebook's last version).
 
-Llama-3.1-8B-Instruct writes relational and generic explanations for Yu and CAD; RoBERTa is trained on reply + explanation
-(10 seeds, both variants). `relation_tests.py --explainer llama` and `compare_runs.py` then test Llama relational vs
-RoBERTa only, vs Qwen relational and vs Llama generic.
+Two more LLM families write relational and generic explanations for Yu and CAD: Llama-3.1-8B-Instruct (Meta) and
+Mistral-7B-Instruct-v0.3 (Mistral AI). RoBERTa is trained on reply + explanation (10 seeds, both variants).
+`relation_tests.py --explainer <llm>` and `compare_runs.py` then test each LLM vs RoBERTa only, vs Qwen, and relational
+vs generic; the last cell puts Qwen, Llama and Mistral side by side.
 
-**One-time setup (gated model):** accept the licence of `meta-llama/Llama-3.1-8B-Instruct` on huggingface.co, create a
-read token, and add it in the notebook under Add-ons → Secrets as `HF_TOKEN` (switched on). Without access, set
-`LLM2, NAME = "allenai/OLMo-2-1124-7B-Instruct", "olmo"` in the inputs cell.
+**One-time setup (gated models):** accept the licences of `meta-llama/Llama-3.1-8B-Instruct` and
+`mistralai/Mistral-7B-Instruct-v0.3` on huggingface.co, create a read token, and add it in the notebook under
+Add-ons → Secrets as `HF_TOKEN` (switched on). Ungated fallback: `WHICH = "olmo"`.
 
-1. Do checklist steps 1–5; the inputs cell must print "HF_TOKEN loaded".
-2. **Smoke test** (~5–10 min): the printed lines should show sensible explanations.
-3. Save & Run All. If the session stops, attach this notebook's last version and run again.
-4. Paste the outputs of the last two cells.
+1. Run 1: `WHICH = "llama"` in the inputs cell; Save & Run All. The inputs cell must print "HF_TOKEN loaded".
+2. Run 2: set `WHICH = "mistral"`, attach this notebook's last version, Save & Run All.
+3. If a session stops, attach this notebook's last version and run again (finished work is reused).
+4. After each run, paste the outputs of the last two cells.
 
 ## Phase 10: fine-tuned LLM baseline, Qwen2.5-7B with QLoRA (⏱ about 5–6 h)
 
