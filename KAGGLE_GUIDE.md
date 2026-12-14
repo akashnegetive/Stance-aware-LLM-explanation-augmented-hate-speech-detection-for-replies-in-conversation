@@ -387,7 +387,7 @@ into train / val / test (about 70 / 15 / 15; the official test labels are not pu
 ## Phase 12: Hinglish conversations, ICHCL (⏱ about 3–3.5 h)
 
 **Notebook:** `kaggle/phase12_ichcl.ipynb`, named `phase12-ichcl`. **Accelerator:** GPU T4 x2, Internet on.
-**Attach:** `phase12a-ichcl` (the prepared pairs; no password needed here).
+**Attach:** `phase12a-ichcl` (the prepared pairs; no password needed here). Without it, run the notebook interactively: a hidden box asks for the HASOC password and the pairs are prepared in the notebook itself.
 
 Qwen2.5-7B writes relational and generic explanations in English (`generate_llm.py --domain twitter_hinglish`) and labels
 the test pairs alone (`llm_classify.py --dataset ichcl`, 0-shot and 2-shot × 3 sets). MuRIL (`google/muril-base-cased`,
