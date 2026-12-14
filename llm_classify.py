@@ -1,4 +1,5 @@
 """LLM-only baseline: the LLM labels each reply as hate / neutral / counter directly (no fine-tuning).
+(--dataset ichcl: hate / not_hate with the HASOC 2021 ICHCL definitions.)
 
 Answers the reviewer question "does the LLM solve the task by itself?". Same gold test set and metrics
 as the fine-tuned models; writes results.json + test_predictions.jsonl in the same format, so
@@ -54,27 +55,55 @@ Reply:
 Return a JSON object: {{"label": "hate" | "neutral" | "counter"}}"""
 
 
-def parse_label(text):
-    """Return (label, parse_ok). Falls back to the first label word, then to "neutral"."""
+# ICHCL (HASOC 2021): binary labels with the task's own definitions (HOF includes support for hate in the parent).
+LABELS_ICHCL = {"hate": 0, "not_hate": 1}
+SYSTEM_ICHCL = ("You are an expert annotator of Twitter conversations in Hindi, English and code-mixed Hindi-English. "
+                "You answer only with JSON.")
+PROMPT_ICHCL = """Classify the REPLY, reading it in the context of the earlier tweet(s) it responds to.
+
+Labels:
+- "hate": the reply contains hate, offensive or profane content itself, or supports hate expressed in the earlier tweet(s).
+- "not_hate": the reply contains no hate, offensive or profane content and does not support hate.
+
+Earlier tweet(s) (the reply answers the last one):
+\"\"\"{context}\"\"\"
+
+Reply:
+\"\"\"{target}\"\"\"
+
+Return a JSON object: {{"label": "hate" | "not_hate"}}"""
+
+
+def label_scheme(dataset):
+    """(labels name -> id, system prompt, user prompt, fallback label) for a dataset."""
+    if dataset == "ichcl":
+        return LABELS_ICHCL, SYSTEM_ICHCL, PROMPT_ICHCL, "not_hate"
+    return LABELS, SYSTEM, PROMPT, "neutral"
+
+
+def parse_label(text, labels=LABELS, fallback="neutral"):
+    """Return (label, parse_ok). Falls back to the first label word, then to the fallback label."""
     m = re.search(r"\{.*?\}", text, re.S)
     if m:
         try:
             label = str(json.loads(m.group(0)).get("label", "")).strip().lower()
-            if label in LABELS:
+            if label in labels:
                 return label, True
         except json.JSONDecodeError:
             pass
-    w = re.search(r"\b(hate|neutral|counter)", text, re.I)
-    return (w.group(1).lower(), False) if w else ("neutral", False)
+    words = "|".join(sorted(labels, key=len, reverse=True))  # longest first: "not_hate" before "hate"
+    w = re.search(rf"\b({words})\b", text, re.I)
+    return (w.group(1).lower(), False) if w else (fallback, False)
 
 
-def pick_shots(data_dir, k, seed=0, max_chars=300):
+def pick_shots(data_dir, k, seed=0, max_chars=300, labels=LABELS):
     """k short training examples per class. seed 0: the first ones in file order; seed N: a random draw."""
-    pools, everything = {lab: [] for lab in LABELS}, {lab: [] for lab in LABELS}
+    id2label = {v: k_ for k_, v in labels.items()}
+    pools, everything = {lab: [] for lab in labels}, {lab: [] for lab in labels}
     with open(os.path.join(data_dir, "gold", "train.jsonl"), encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
-            lab = ID2LABEL[int(r["label"])]
+            lab = id2label[int(r["label"])]
             everything[lab].append(r)
             if len(r["context"]) + len(r["target"]) <= max_chars:
                 pools[lab].append(r)
@@ -85,7 +114,7 @@ def pick_shots(data_dir, k, seed=0, max_chars=300):
     rng = random.Random(seed)
     shots = {lab: (pool[:k] if seed == 0 else rng.sample(pool, k)) for lab, pool in pools.items()}
     # interleave classes so the order gives no hint
-    return [shots[lab][i] for i in range(k) for lab in LABELS if i < len(shots[lab])]
+    return [shots[lab][i] for i in range(k) for lab in labels if i < len(shots[lab])]
 
 
 def run_name(args, seed):
@@ -120,9 +149,11 @@ def main():
                 r = json.loads(line)
                 gold[(split, r["idx"])] = int(r["label"])
     pairs = load_pairs(args.data_dir, args.splits, args.limit)
+    labels, system, prompt, fallback = label_scheme(args.dataset)
+    id2label = {v: k for k, v in labels.items()}
 
     def user_turn(context, target):
-        return {"role": "user", "content": PROMPT.format(context=context[:args.max_context_chars], target=target)}
+        return {"role": "user", "content": prompt.format(context=context[:args.max_context_chars], target=target)}
 
     tok = model = None
     for seed in args.shot_seeds if args.shots else [0]:
@@ -150,10 +181,10 @@ def main():
         print(f"[{name}] {len(pairs)} pairs ({'/'.join(args.splits)}), {len(pairs) - len(todo)} already done, "
               f"{len(todo)} to classify")
 
-        history = [{"role": "system", "content": SYSTEM}]
-        for s in pick_shots(args.data_dir, args.shots, seed) if args.shots else []:
+        history = [{"role": "system", "content": system}]
+        for s in pick_shots(args.data_dir, args.shots, seed, labels=labels) if args.shots else []:
             history += [user_turn(s["context"], s["target"]),
-                        {"role": "assistant", "content": json.dumps({"label": ID2LABEL[int(s["label"])]})}]
+                        {"role": "assistant", "content": json.dumps({"label": id2label[int(s["label"])]})}]
 
         if todo:
             if model is None:
@@ -166,7 +197,7 @@ def main():
                     texts = generate(tok, model, [history + [user_turn(x["context"], x["target"])] for x in batch],
                                      args.max_new_tokens)
                     for x, text in zip(batch, texts):
-                        label, ok = parse_label(text)
+                        label, ok = parse_label(text, labels, fallback)
                         o = {"split": x["split"], "idx": x["idx"], "pred_label": label, "parse_ok": ok, "raw": text.strip()}
                         done[(x["split"], x["idx"])] = o
                         f.write(json.dumps(o, ensure_ascii=False) + "\n")
@@ -181,9 +212,10 @@ def main():
         test = [x for x in pairs if x["split"] == "test"]
         idxs = [x["idx"] for x in test]
         y_true = np.array([gold[("test", i)] for i in idxs])
-        y_pred = np.array([LABELS[done[("test", i)]["pred_label"]] for i in idxs])
-        names = list(LABELS)
-        report = classification_report(y_true, y_pred, labels=[0, 1, 2], target_names=names, digits=4,
+        y_pred = np.array([labels[done[("test", i)]["pred_label"]] for i in idxs])
+        names = list(labels)
+        ids = [labels[n] for n in names]
+        report = classification_report(y_true, y_pred, labels=ids, target_names=names, digits=4,
                                        output_dict=True, zero_division=0)
         parse_rate = float(np.mean([done[("test", i)]["parse_ok"] for i in idxs]))
         results = {
@@ -195,7 +227,7 @@ def main():
                      "test_macro_f1": f1_score(y_true, y_pred, average="macro"),
                      "test_accuracy": float((y_true == y_pred).mean())},
             "test_report": report,
-            "test_confusion_matrix": confusion_matrix(y_true, y_pred, labels=[0, 1, 2]).tolist(),
+            "test_confusion_matrix": confusion_matrix(y_true, y_pred, labels=ids).tolist(),
         }
         with open(os.path.join(out_dir, "results.json"), "w") as f:
             json.dump(results, f, indent=2)

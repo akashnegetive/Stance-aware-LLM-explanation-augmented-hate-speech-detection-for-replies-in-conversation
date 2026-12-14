@@ -51,6 +51,32 @@ Return a JSON object with one key:
 "explanation": one or two sentences on what the comment says: what it is about, who (if anyone) it targets, and any implied meaning or sarcasm.
 Do not say whether the comment is hateful or offensive. Return only the JSON object."""
 
+# ICHCL (HASOC 2021): Twitter conversations in Hindi, English or code-mixed Hinglish. Same questions; the parent may be the
+# original tweet plus the comment being answered; explanations are asked for in English so every dataset is alike.
+SYSTEM_TWITTER = ("You analyse conversations from Twitter. Tweets may be in Hindi, English or code-mixed Hindi-English "
+                  "(Hinglish, in Latin or Devanagari script). You answer only with JSON, and you write in English.")
+
+PROMPT_TWITTER = """Earlier tweet(s) in the conversation (the reply answers the last one):
+\"\"\"{context}\"\"\"
+
+Reply:
+\"\"\"{target}\"\"\"
+
+Return a JSON object with two keys:
+"stance": the reply's stance toward the tweet it answers, exactly one of "support", "oppose", "neutral".
+"explanation": one or two sentences in English on how the reply relates to the earlier tweet(s): what it responds to, who (if anyone) it targets, and any implied meaning or sarcasm.
+Do not say whether the reply is hateful or offensive. Return only the JSON object."""
+
+GENERIC_PROMPT_TWITTER = """Tweet:
+\"\"\"{target}\"\"\"
+
+Return a JSON object with one key:
+"explanation": one or two sentences in English on what the tweet says: what it is about, who (if anyone) it targets, and any implied meaning or sarcasm.
+Do not say whether the tweet is hateful or offensive. Return only the JSON object."""
+
+DOMAINS = {"reddit": (SYSTEM, PROMPT, GENERIC_PROMPT),
+           "twitter_hinglish": (SYSTEM_TWITTER, PROMPT_TWITTER, GENERIC_PROMPT_TWITTER)}
+
 STANCES = ("support", "oppose", "neutral")
 
 
@@ -163,7 +189,10 @@ def main():
     p.add_argument("--mode", choices=["relation", "generic", "wrong_parent"], default="relation",
                    help="relation = the main prompt; generic / wrong_parent = control experiments (see top of file)")
     p.add_argument("--pair_seed", type=int, default=0, help="wrong_parent: seed of the random parent pairing")
+    p.add_argument("--domain", choices=list(DOMAINS), default="reddit",
+                   help="prompt wording: reddit (Yu et al., CAD) or twitter_hinglish (ICHCL)")
     args = p.parse_args()
+    system, prompt, generic_prompt = DOMAINS[args.domain]
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     if not os.path.exists(args.out):
@@ -194,10 +223,10 @@ def main():
     def messages(x, max_target=None, max_context=args.max_context_chars):
         target = x["target"] if max_target is None else x["target"][:max_target]
         if args.mode == "generic":
-            return [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": GENERIC_PROMPT.format(target=target)}]
-        return [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": PROMPT.format(context=x["context"][:max_context], target=target)}]
+            return [{"role": "system", "content": system},
+                    {"role": "user", "content": generic_prompt.format(target=target)}]
+        return [{"role": "system", "content": system},
+                {"role": "user", "content": prompt.format(context=x["context"][:max_context], target=target)}]
 
     def shortened(x):
         """A chat too long for GPU memory: retry with the reply and parent cut shorter (marked in the output)."""

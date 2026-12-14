@@ -383,3 +383,17 @@ prompted LLM (2-shot / 4-shot), with training time per run.
 writes parent → reply pairs (comment → post, reply → post + comment; HOF → hate, NONE → neutral), split by conversation
 into train / val / test (about 70 / 15 / 15; the official test labels are not public). Look for `PASSWORD OK`.
 
+
+## Phase 12: Hinglish conversations, ICHCL (⏱ about 3–3.5 h)
+
+**Notebook:** `kaggle/phase12_ichcl.ipynb`, named `phase12-ichcl`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase12a-ichcl` (the prepared pairs; no password needed here).
+
+Qwen2.5-7B writes relational and generic explanations in English (`generate_llm.py --domain twitter_hinglish`) and labels
+the test pairs alone (`llm_classify.py --dataset ichcl`, 0-shot and 2-shot × 3 sets). MuRIL (`google/muril-base-cased`,
+lr 2e-5) is trained on 5 inputs × 10 seeds: parent + reply, reply only, reply + explanation, reply + generic explanation,
+parent + reply + explanation. `compare_runs.py --subset_field level` tests all pairs and comment / reply levels.
+
+1. The smoke test (~10 min) prints 3 Hinglish explanations and "parsed OK"; check they read sensibly.
+2. Save & Run All. If the session stops, attach this notebook's last version and run again.
+3. Paste the output of the last cell.

@@ -54,6 +54,12 @@ from transformers.modeling_outputs import SequenceClassifierOutput
 # Label ids as stored in the dataset. Names follow the paper's three classes;
 # verify the id -> name mapping against the paper before reporting per-class numbers.
 LABEL_NAMES = {0: "hate", 1: "neutral", 2: "counter"}
+# Datasets with other label sets (ids as written by their prepare_*.py).
+DATASET_LABELS = {"ichcl": {0: "hate", 1: "not_hate"}}
+
+
+def label_names_for(dataset):
+    return DATASET_LABELS.get(dataset, LABEL_NAMES)
 # Stance of the reply toward its parent comment, as produced by generate_llm.py.
 STANCE_IDS = {"support": 0, "oppose": 1, "neutral": 2}
 
@@ -238,9 +244,9 @@ class WeightedLossTrainer(Trainer):
         return (loss, outputs) if return_outputs else loss
 
 
-def class_weights(labels, mode):
+def class_weights(labels, mode, num_labels=len(LABEL_NAMES)):
     """Per-class loss weights from training-label counts: 'balanced' = N / (K * n_c); 'sqrt' = its square root."""
-    counts = np.bincount(labels, minlength=len(LABEL_NAMES)).astype(float)
+    counts = np.bincount(labels, minlength=num_labels).astype(float)
     w = counts.sum() / (len(counts) * np.maximum(counts, 1))
     return torch.tensor(np.sqrt(w) if mode == "sqrt" else w, dtype=torch.float)
 
@@ -348,20 +354,22 @@ def main():
             attach_llm_labels(rows, split, labels)
     print(f"[{run_name}] train={len(train)} val={len(val)} test={len(test)}")
 
+    label_names = label_names_for(args.dataset)
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForSequenceClassification.from_pretrained(
         args.model,
-        num_labels=len(LABEL_NAMES),
-        id2label=LABEL_NAMES,
-        label2id={v: k for k, v in LABEL_NAMES.items()},
+        num_labels=len(label_names),
+        id2label=label_names,
+        label2id={v: k for k, v in label_names.items()},
     )
     # transformers v5 loads weights in the dtype they were saved in (fp16 for DeBERTa-v3); mixed-precision
     # training needs fp32 master weights, otherwise it fails with "Attempting to unscale FP16 gradients".
     model = model.float()
-    cw = class_weights([r["label"] for r in train], args.class_weights) if args.class_weights != "none" else None
+    cw = (class_weights([r["label"] for r in train], args.class_weights, len(label_names))
+          if args.class_weights != "none" else None)
     if cw is not None:
         print(f"[{run_name}] class weights ({args.class_weights}): "
-              + ", ".join(f"{LABEL_NAMES[i]} {w:.2f}" for i, w in enumerate(cw.tolist())))
+              + ", ".join(f"{label_names[i]} {w:.2f}" for i, w in enumerate(cw.tolist())))
     with_stance = args.stance_weight > 0
     if with_stance:
         model = StanceMultiTaskModel(model, len(STANCE_IDS), args.stance_weight, cw)
@@ -417,9 +425,11 @@ def main():
     pred = trainer.predict(ds_test, metric_key_prefix="test")
     y_pred = np.argmax(pred.predictions, axis=-1)
     y_true = pred.label_ids
-    names = [LABEL_NAMES[i] for i in sorted(LABEL_NAMES)]
-    report = classification_report(y_true, y_pred, target_names=names, digits=4, output_dict=True)
-    print(classification_report(y_true, y_pred, target_names=names, digits=4))
+    ids = sorted(label_names)
+    names = [label_names[i] for i in ids]
+    report = classification_report(y_true, y_pred, labels=ids, target_names=names, digits=4, output_dict=True,
+                                   zero_division=0)
+    print(classification_report(y_true, y_pred, labels=ids, target_names=names, digits=4, zero_division=0))
 
     results = {
         "run_name": run_name,
@@ -428,7 +438,7 @@ def main():
         "val": val_metrics,
         "test": pred.metrics,
         "test_report": report,
-        "test_confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
+        "test_confusion_matrix": confusion_matrix(y_true, y_pred, labels=ids).tolist(),
     }
     with open(os.path.join(out_dir, "results.json"), "w") as f:
         json.dump(results, f, indent=2)

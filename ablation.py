@@ -28,6 +28,7 @@ VARIANTS = {
     "label": ["--use_llm_label"],
     "llm_label": ["--use_explanation", "--use_llm_label"],
     "reply_llm": ["--input", "target", "--use_explanation"],  # control: explanation without the parent text
+    "reply": ["--input", "target"],  # reply only: no parent, no explanation
 }
 DEFAULT_VARIANTS = ["base", "llm", "stance", "llm_stance"]
 
@@ -107,7 +108,8 @@ def main():
             runs = results[(model, variant)]
             w = np.array([r["test"]["test_weighted_f1"] for r in runs]) * 100
             m = np.array([r["test"]["test_macro_f1"] for r in runs]) * 100
-            per = {c: np.mean([r["test_report"][c]["f1-score"] for r in runs]) * 100 for c in ("hate", "neutral", "counter")}
+            per = {c: (np.mean([r["test_report"][c]["f1-score"] for r in runs]) * 100
+                       if c in runs[0]["test_report"] else float("nan")) for c in ("hate", "neutral", "counter")}
             if base and variant != "base":
                 bw = np.mean([r["test"]["test_weighted_f1"] for r in base]) * 100
                 bm = np.mean([r["test"]["test_macro_f1"] for r in base]) * 100

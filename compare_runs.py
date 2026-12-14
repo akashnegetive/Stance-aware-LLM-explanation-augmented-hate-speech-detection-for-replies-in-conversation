@@ -9,7 +9,8 @@ over its runs. Every requested pair A:B gets a paired bootstrap over test pairs 
       --system "Llama=roberta-base_target_expl_xm-llama_lr1e-05_selweighted_f1_s*" \
       --pair Llama:Qwen --title "Second LLM, Yu et al." --out outputs/compare_llm.md
 
-With --ctx_data_dir (CAD), each pair is also tested on context-dependent and other pairs.
+With --ctx_data_dir (CAD), each pair is also tested on context-dependent and other pairs;
+with --subset_field (e.g. level for ICHCL), on each value of that field.
 """
 
 import argparse
@@ -28,7 +29,8 @@ def f1_scores(y, p, k=3):
     support, predicted = cm.sum(1), cm.sum(0)
     denom = support + predicted
     f1 = np.divide(2 * tp, denom, out=np.zeros(k), where=denom > 0)
-    return float((f1 * support).sum() / support.sum()), float(f1.mean())
+    # Macro F1 over the classes that occur (as sklearn): binary datasets such as ICHCL leave class 2 empty.
+    return float((f1 * support).sum() / support.sum()), float(f1[denom > 0].mean())
 
 
 def read_preds(path):
@@ -58,7 +60,9 @@ def main():
     ap.add_argument("--dirs", nargs="+", required=True, help="folders holding run folders (globs allowed)")
     ap.add_argument("--system", action="append", required=True, help="NAME=GLOB of run-folder names")
     ap.add_argument("--pair", action="append", default=[], help="A:B, tested as A - B")
-    ap.add_argument("--ctx_data_dir", default="", help="CAD data dir (gold/test.jsonl with context_dependent flags)")
+    ap.add_argument("--ctx_data_dir", default="", help="data dir whose gold/test.jsonl gives subsets (CAD: context_dependent)")
+    ap.add_argument("--subset_field", default="context_dependent",
+                    help="field of gold/test.jsonl that defines the subsets (e.g. level for ICHCL: comment / reply)")
     ap.add_argument("--title", default="System comparison")
     ap.add_argument("--n_boot", type=int, default=5000)
     ap.add_argument("--out", default="")
@@ -109,7 +113,8 @@ def main():
         with open(os.path.join(args.ctx_data_dir, "gold", "test.jsonl"), encoding="utf-8") as f:
             for line in f:
                 o = json.loads(line)
-                ctx[o["idx"]] = bool(o.get("context_dependent"))
+                ctx[o["idx"]] = (bool(o.get("context_dependent")) if args.subset_field == "context_dependent"
+                                 else str(o.get(args.subset_field)))
 
     if args.pair:
         lines += ["## Paired bootstrap (Δ = A − B)", "", "| A | B | subset | pairs | Δ weighted F1 [95% CI], p | "
@@ -125,8 +130,11 @@ def main():
                 continue
             subsets = [("all", np.ones(len(ya), bool))]
             if ctx and all(int(i) in ctx for i in ia):
-                dep = np.array([ctx[int(i)] for i in ia])
-                subsets += [("context-dependent", dep), ("other", ~dep)]
+                vals = np.array([ctx[int(i)] for i in ia])
+                if args.subset_field == "context_dependent":
+                    subsets += [("context-dependent", vals.astype(bool)), ("other", ~vals.astype(bool))]
+                else:
+                    subsets += [(f"{args.subset_field} = {v}", vals == v) for v in sorted(set(vals.tolist()))]
             for sub, m in subsets:
                 w, mf = boot(ya[m], [p[m] for p in A], [p[m] for p in B], args.n_boot, rng)
                 lines.append(f"| {a} | {b} | {sub} | {int(m.sum())} | {w} | {mf} |")
