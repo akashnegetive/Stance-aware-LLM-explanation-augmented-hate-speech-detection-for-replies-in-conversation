@@ -29,6 +29,7 @@ VARIANTS = {
     "llm_label": ["--use_explanation", "--use_llm_label"],
     "reply_llm": ["--input", "target", "--use_explanation"],  # control: explanation without the parent text
     "reply": ["--input", "target"],  # reply only: no parent, no explanation
+    "expl_only": ["--input", "explanation", "--use_explanation"],  # Phase 13: the explanation alone
 }
 DEFAULT_VARIANTS = ["base", "llm", "stance", "llm_stance"]
 
@@ -65,7 +66,7 @@ def main():
     p.add_argument("--select_metric", choices=["macro_f1", "weighted_f1"], default="weighted_f1")
     p.add_argument("--llm_file", default="llm/llm_outputs.jsonl")
     p.add_argument("--llm_label_file", default=None, help="llm_classify.py raw.jsonl with train/val/test labels")
-    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
+    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled", "masked"],
                    help="control experiments: kind of explanation for the variants that use one (needs the matching --llm_file)")
     p.add_argument("--explainer_name", default="",
                    help="name of the LLM that wrote --llm_file (e.g. llama); empty = Qwen2.5-7B-Instruct; kept in run names")

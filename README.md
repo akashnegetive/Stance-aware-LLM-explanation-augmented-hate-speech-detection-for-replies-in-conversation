@@ -21,6 +21,7 @@ using its **parent comment** as context.
 | `lora_classify.py`, `compare_runs.py`, `kaggle/phase10_lora.ipynb` | Phase 10: fine-tuned LLM baseline (Qwen2.5-7B, QLoRA) and generic system comparison |
 | `prepare_ichcl.py`, `kaggle/phase12a_ichcl_check.ipynb` | Phase 12a: HASOC password check; ICHCL 2021 (Hinglish) as parent → reply pairs (data never committed) |
 | `--domain twitter_hinglish`, `--dataset ichcl`, `kaggle/phase12_ichcl.ipynb` | Phase 12: ICHCL with Hinglish prompts, binary labels, MuRIL; `compare_runs.py --subset_field level` |
+| `judge_llm.py`, `explain_check.py`, `label_words.py`, `kaggle/phase13_explanations.ipynb` | Phase 13: LLM judge of the explanations; label-leakage controls (`--input explanation`, `--explanation_variant masked`); human check sheet and its scoring |
 | `summarize_shots.py` | Phase 6: LLM alone (0/2/4-shot) vs fine-tuned variants in one table per dataset |
 | `aggregate.py` | mean ± std table over all finished runs |
 | `kaggle/*.ipynb` | One Kaggle notebook per phase; see [KAGGLE_GUIDE.md](KAGGLE_GUIDE.md) |

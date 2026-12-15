@@ -20,6 +20,9 @@ Ablation features (need an LLM file from generate_llm.py):
                       control experiments (Phase 7), part of the run name: generic / wrongparent = the --llm_file holds
                       reply-only or wrong-parent explanations (generate_llm.py --mode); shuffled = each pair gets the
                       explanation of another pair from the same split (fixed permutation), i.e. same text style, wrong content.
+                      masked (Phase 13) = words that name a class (hateful, insult, counters, ...; label_words.py) are
+                      removed from the explanation, to test whether the gain comes from leaked label words.
+  --input explanation Phase 13: the classifier sees the explanation only (no reply, no parent); needs --use_explanation.
   --llm_label_name N  which LLM labels these are (e.g. 4shot); empty = the original 2-shot labels. Part of the
                       run name, so hybrids trained on different label files are cached separately.
   --explainer_name N  which LLM wrote the --llm_file (e.g. llama); empty = the original Qwen2.5-7B-Instruct file.
@@ -50,6 +53,8 @@ from transformers import (
     TrainingArguments,
 )
 from transformers.modeling_outputs import SequenceClassifierOutput
+
+import label_words
 
 # Label ids as stored in the dataset. Names follow the paper's three classes;
 # verify the id -> name mapping against the paper before reporting per-class numbers.
@@ -132,7 +137,10 @@ class PairDataset(Dataset):
             second = [f"{t} {tokenizer.sep_token} {r['explanation']}" for t, r in zip(second, rows)]
         if use_llm_label:
             second = [f"{t} {tokenizer.sep_token} LLM label: {r['llm_label']}" for t, r in zip(second, rows)]
-        if input_mode == "target":
+        if input_mode == "explanation":
+            # Phase 13 control: the explanation alone, without the reply or the parent.
+            self.enc = tokenizer([r["explanation"] for r in rows], truncation=True, max_length=max_len)
+        elif input_mode == "target":
             self.enc = tokenizer(second, truncation=True, max_length=max_len)
         else:
             # Parent comment first, reply second. Long parents are truncated before the reply.
@@ -267,7 +275,8 @@ def build_parser():
     p.add_argument("--dataset", default="yu2022",
                    help="dataset name (e.g. cad); part of the run name when not the default, so runs on different "
                         "datasets never share a cache entry")
-    p.add_argument("--input", choices=["target", "context_target"], default="context_target")
+    p.add_argument("--input", choices=["target", "context_target", "explanation"], default="context_target",
+                   help="explanation = the LLM explanation alone (Phase 13 control; needs --use_explanation)")
     p.add_argument("--model", default="roberta-base")
     p.add_argument("--use_silver", action="store_true", help="add silver train/val data to gold train/val")
     p.add_argument("--seed", type=int, default=42)
@@ -287,8 +296,9 @@ def build_parser():
                    help="weight the classification loss by inverse class frequency (balanced) or its square root")
     p.add_argument("--llm_label_file", default=None, help="raw.jsonl from llm_classify.py --splits train val test")
     p.add_argument("--use_llm_label", action="store_true", help="append the few-shot LLM's predicted label to the input")
-    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled"],
-                   help="control experiments: which kind of explanation is used (empty = the relational explanation)")
+    p.add_argument("--explanation_variant", default="", choices=["", "generic", "wrongparent", "shuffled", "masked"],
+                   help="control experiments: which kind of explanation is used (empty = the relational explanation; "
+                        "masked = label-naming words removed)")
     p.add_argument("--explainer_name", default="",
                    help="name of the LLM that wrote --llm_file (e.g. llama); empty = Qwen2.5-7B-Instruct; kept in run names")
     p.add_argument("--llm_label_name", default="",
@@ -311,6 +321,8 @@ def main():
         p.error("--use_explanation / --stance_weight need --llm_file")
     if args.use_llm_label and not args.llm_label_file:
         p.error("--use_llm_label needs --llm_label_file")
+    if args.input == "explanation" and not args.use_explanation:
+        p.error("--input explanation needs --use_explanation and --llm_file")
     if args.explanation_variant and not args.use_explanation:
         p.error("--explanation_variant only applies with --use_explanation")
     if args.explainer_name and not uses_llm:
@@ -348,6 +360,9 @@ def main():
             attach_llm_outputs(rows, split, llm)
             if args.explanation_variant == "shuffled":
                 shuffle_explanations(rows)
+            elif args.explanation_variant == "masked":
+                for r in rows:
+                    r["explanation"] = label_words.mask(r["explanation"])
     if args.use_llm_label:
         labels = read_llm_file(args.llm_label_file)
         for split, rows in (("train", train), ("val", val), ("test", test)):

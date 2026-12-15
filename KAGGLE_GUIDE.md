@@ -397,3 +397,20 @@ parent + reply + explanation. `compare_runs.py --subset_field level` tests all p
 1. The smoke test (~10 min) prints 3 Hinglish explanations and "parsed OK"; check they read sensibly.
 2. Save & Run All. If the session stops, attach this notebook's last version and run again.
 3. Paste the output of the last cell.
+
+## Phase 13: explanation quality and label leakage (⏱ about 3.5–4 h, then 1–2 h of your own rating)
+
+**Notebook:** `kaggle/phase13_explanations.ipynb`, named `phase13-explanations`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase5-cad`, `phase7-controls`, `phase8-relation`, `phase12-ichcl` (a dataset whose inputs are
+missing is skipped; the third cell says which).
+
+1. **LLM judge** (`judge_llm.py`): OLMo-2-7B rates every test explanation by Qwen (relational and generic, all three
+   datasets): accurate yes / partly / no, and whether it describes the reply's relation to the parent.
+2. **Leakage controls** (10 seeds each, `ablation.py`): `expl_only` (the classifier sees the explanation alone,
+   `baseline.py --input explanation`) and reply + masked explanation (`--explanation_variant masked`: words naming a
+   class, `label_words.py`, removed).
+3. **Analysis** (`explain_check.py`, CPU): label words per gold class and a words-only rule, parent words, the judge's
+   ratings, the classifier's accuracy by rating; writes `human_check.csv` (60 explanations, 20 per dataset, blind).
+4. Save & Run All; paste the output of the two Step 3 cells.
+5. Later: download `human_check.csv`, rate it (you, and ideally a friend), save as `rater1.csv` / `rater2.csv`, upload as a
+   Kaggle dataset, attach it and run the last cell (CPU): agreement with the judge and between raters (Cohen's kappa).
