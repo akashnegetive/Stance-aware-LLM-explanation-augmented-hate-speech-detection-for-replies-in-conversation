@@ -39,19 +39,34 @@ parent + reply + explanation vs reply + explanation +0.04, p 0.98; parent + repl
 reply + relational vs Qwen alone 2-shot −1.48, p 0.33 (comments −3.94, p 0.046; replies +2.02, n.s.).
 The notebook's relational vs generic bootstrap (+2.36, p 0.0096) included the collapsed run and is **not valid**.
 
+### Paired bootstrap without seed 512 (9 seeds per system, 5,000 samples)
+
+| A vs B | all (766) | comments (442) | replies (324) |
+|---|---|---|---|
+| relational vs generic | −1.47 [−3.31, +0.42], p 0.12 | −0.02, p 0.99 | **−3.45 [−6.28, −0.53], p 0.019** |
+| generic vs reply only | **+5.89, p 0.0002** | +7.52, p 0.0002 | +3.83, p 0.010 |
+| relational vs reply only | **+4.42, p 0.0002** | +7.50, p 0.0002 | +0.38, p 0.80 |
+| generic vs parent + reply | **+3.09, p 0.0012** | +1.51, p 0.26 | +5.27, p 0.0004 |
+
+Macro F1 gives the same picture (within 0.1).
+
 ## What it means
 1. **LLM explanations help on Hinglish too.** Reply + explanation beats reply only by 4–6 points (both explanation
-   types, p ≤ 0.021 over seeds; bootstrap p 0.0002 for relational). The gain is on comments to the original tweet
-   (+7.17); on deeper replies there is no significant gain.
+   types, bootstrap p 0.0002). The generic explanation also beats parent + reply (+3.09, p 0.0012), so the best
+   fine-tuned ICHCL system is MuRIL on reply + generic explanation (70.10).
 2. **The explanation again replaces the parent text:** reply + explanation is at least as good as parent + reply
    (+1.57, better in 9/10 seeds, t-test p 0.010, bootstrap p 0.14), and adding the parent to it changes nothing (+0.04).
-3. **Relational does not beat generic on ICHCL; generic is better** (−1.47, generic better in 8 of 9 seeds, p 0.018).
-   Together with Phase 9, "relational > generic" holds only for the 7B LLMs on Yu et al.; it is not a general finding.
+3. **Relational does not beat generic on ICHCL.** Overall generic is 1.47 higher (better in 8 of 9 seeds, t-test
+   p 0.018; bootstrap p 0.12, n.s.). On comments to the tweet they are equal (−0.02); on deeper replies generic is
+   significantly better (−3.45, p 0.019), where the relational explanation gives no gain over reply only (+0.38).
+   A possible reason (not tested): for deeper replies the parent is tweet + comment, long and code-mixed, and the
+   relational explanation describes that context instead of what the reply itself says. Together with Phase 9,
+   "relational > generic" holds only for the 7B LLMs on Yu et al.; it is not a general finding.
 4. **The prompted LLM alone is as good as the fine-tuned model here** (2-shot 70.19 vs 68.71 relational / 70.10
    generic, n.s.), unlike on Yu et al. and CAD. Likely reasons: small training set (3,985 pairs), code-mixed text, and
    MuRIL being trained without tuning. On comments to the tweet the LLM alone is significantly better (p 0.046).
 5. Unlike RoBERTa on Yu et al., MuRIL does use the raw parent text (parent + reply vs reply only +2.69, p 0.010).
 
 ## Still open
-- Paired bootstrap for relational vs generic without seed 512 (the t-test above is over seeds only).
 - MuRIL learning rate was not tuned; one collapsed run suggests training is unstable on this data.
+- Why relational explanations do not help on deeper replies: inspect a sample of them (part of the planned human check).
