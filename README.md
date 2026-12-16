@@ -24,6 +24,7 @@ using its **parent comment** as context.
 | `judge_llm.py`, `explain_check.py`, `label_words.py`, `kaggle/phase13_explanations.ipynb` | Phase 13: LLM judge of the explanations; label-leakage controls (`--input explanation`, `--explanation_variant masked`); human check sheet and its scoring |
 | `seed_table.py` | Per-seed table (seed, epochs trained, best epoch, validation and test F1) of any group of runs |
 | `kaggle/phase14_final_checks.ipynb` | Phase 14: judge sanity check (shuffled, known-wrong explanations: `judge_llm.py` kind `rel_shuf`) and Yu et al. reply only with 10 seeds |
+| `kaggle/phase15_hybrid.ipynb` | Phase 15: hybrid (explanation + LLM label, `ablation.py --variants reply_llm_label`) vs the LLM alone on ICHCL and Yu et al. |
 | `summarize_shots.py` | Phase 6: LLM alone (0/2/4-shot) vs fine-tuned variants in one table per dataset |
 | `aggregate.py` | mean ± std table over all finished runs |
 | `kaggle/*.ipynb` | One Kaggle notebook per phase; see [KAGGLE_GUIDE.md](KAGGLE_GUIDE.md) |

@@ -426,3 +426,17 @@ missing is skipped; the third cell says which).
 2. **Yu et al. reply only, 10 seeds** in the main setting (RoBERTa-base, lr 1e-5, weighted F1 selection,
    `ablation.py --variants reply`), compared with parent + reply and reply + explanation (paired bootstrap).
 3. Save & Run All; paste the output of the two Step 3 cells.
+
+## Phase 15: hybrid vs the LLM alone, ICHCL and Yu et al. (⏱ about 3 h)
+
+**Notebook:** `kaggle/phase15_hybrid.ipynb`, named `phase15-hybrid`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase6-4shot`, `phase8-relation`, the Phase 9 OLMo notebook, `phase12-ichcl`.
+
+Hybrid = the small model gets the reply, the LLM explanation and the LLM's own 2-shot label (`--use_llm_label`), so it
+can follow the LLM where it is right and correct it where it is wrong.
+
+1. Qwen 2-shot labels for ICHCL train + val (`llm_classify.py --splits train val test`, example set 0).
+2. 10 seeds each: Yu parent + reply + expl. + label (`llm_label`), reply + expl. + label (`reply_llm_label`, new),
+   reply + OLMo expl. + Qwen label; ICHCL MuRIL reply + relational / generic expl. + label.
+3. Results: paired bootstrap vs the LLM alone, a 10-run ensemble vs the LLM, and the per-seed table.
+4. Save & Run All; paste the output of the three Step 3 cells.

@@ -30,6 +30,7 @@ VARIANTS = {
     "reply_llm": ["--input", "target", "--use_explanation"],  # control: explanation without the parent text
     "reply": ["--input", "target"],  # reply only: no parent, no explanation
     "expl_only": ["--input", "explanation", "--use_explanation"],  # Phase 13: the explanation alone
+    "reply_llm_label": ["--input", "target", "--use_explanation", "--use_llm_label"],  # Phase 15: hybrid without the parent
 }
 DEFAULT_VARIANTS = ["base", "llm", "stance", "llm_stance"]
 
