@@ -65,7 +65,8 @@ ICHCL correct 69.5% (715), wrong 62.5% (32). Generic: wrong ratings too few (5�
 ### What it means
 1. The judge rates 92–99% of explanations correct. A 7B judge is likely lenient, and it says "describes the relation"
    even for 99% of generic explanations, which by design do not see the parent: its relation answer is not reliable.
-   Report these numbers as an upper bound on explanation accuracy, not as measured accuracy.
+   Report these numbers as an upper bound on explanation accuracy, not as measured accuracy. Phase 14 confirms this:
+   the judge also calls 40–54% of known-wrong (shuffled) explanations correct (`phase14_final_checks.md`).
 2. **Relational explanations are judged wrong 3–6 times as often as generic ones** on every dataset (most on ICHCL:
    4.2% vs 0.7%). A relational explanation makes more claims (about the parent and the link), so it has more to get wrong.
 3. On CAD and ICHCL the classifier is less often right when the relational explanation was judged wrong (−13 and −7
@@ -89,5 +90,5 @@ why generic wins most on deeper replies.
 - The explanation gain on English is not label leakage (masked control) and needs the reply (explanation-only control).
 - Relational explanations talk less about the reply and are judged wrong more often than generic ones, most on Hinglish.
   This fits generic ≥ relational on ICHCL: there, understanding the code-mixed reply matters more than the relation.
-- Not done: a human rating of the explanations. A cheaper check of the judge: give it known-wrong (shuffled)
-  explanations and see how many it rejects.
+- Not done: a human rating of the explanations. The cheaper check of the judge (Phase 14, known-wrong shuffled
+  explanations) shows it is lenient: it accepts 40–54% of them, so only its relative results are usable.
