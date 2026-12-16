@@ -3,7 +3,7 @@
 Kaggle `phase13-explanations`. Explanations by Qwen2.5-7B-Instruct (relational and generic), test pairs of all three
 datasets. Judge: OLMo-2-1124-7B-Instruct (different LLM). Classifiers as in the main runs: RoBERTa-base (Yu, CAD,
 lr 1e-5) and MuRIL (ICHCL, lr 2e-5), 10 seeds, selected on validation weighted F1. p = paired bootstrap over test
-pairs (5,000 samples). The human check (60 explanations, `human_check.csv`) is still to be rated.
+pairs (5,000 samples). No human rating was done (decided against); the judge's rates are an upper bound.
 
 ## 1. Do the explanations leak the label?
 
@@ -65,7 +65,7 @@ ICHCL correct 69.5% (715), wrong 62.5% (32). Generic: wrong ratings too few (5�
 ### What it means
 1. The judge rates 92–99% of explanations correct. A 7B judge is likely lenient, and it says "describes the relation"
    even for 99% of generic explanations, which by design do not see the parent: its relation answer is not reliable.
-   The human check is needed before these numbers are reported as explanation accuracy.
+   Report these numbers as an upper bound on explanation accuracy, not as measured accuracy.
 2. **Relational explanations are judged wrong 3–6 times as often as generic ones** on every dataset (most on ICHCL:
    4.2% vs 0.7%). A relational explanation makes more claims (about the parent and the link), so it has more to get wrong.
 3. On CAD and ICHCL the classifier is less often right when the relational explanation was judged wrong (−13 and −7
@@ -89,4 +89,5 @@ why generic wins most on deeper replies.
 - The explanation gain on English is not label leakage (masked control) and needs the reply (explanation-only control).
 - Relational explanations talk less about the reply and are judged wrong more often than generic ones, most on Hinglish.
   This fits generic ≥ relational on ICHCL: there, understanding the code-mixed reply matters more than the relation.
-- Still open: the human rating of 60 explanations (also checks how lenient the judge is).
+- Not done: a human rating of the explanations. A cheaper check of the judge: give it known-wrong (shuffled)
+  explanations and see how many it rejects.
