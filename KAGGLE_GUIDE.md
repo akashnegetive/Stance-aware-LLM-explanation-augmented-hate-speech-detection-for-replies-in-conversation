@@ -414,3 +414,15 @@ missing is skipped; the third cell says which).
 4. Save & Run All; paste the output of the two Step 3 cells.
 5. Later: download `human_check.csv`, rate it (you, and ideally a friend), save as `rater1.csv` / `rater2.csv`, upload as a
    Kaggle dataset, attach it and run the last cell (CPU): agreement with the judge and between raters (Cohen's kappa).
+
+## Phase 14: final checks (⏱ about 1–1.5 h); the last experiment
+
+**Notebook:** `kaggle/phase14_final_checks.ipynb`, named `phase14-final-checks`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase5-cad`, `phase7-controls`, `phase8-relation`, `phase12-ichcl`, `phase13-explanations`.
+
+1. **Judge sanity check** (`judge_llm.py`, kind `rel_shuf`): every test pair is shown the relational explanation of
+   another pair (fixed derangement, `--shuffle_seed 0`); OLMo rates them with the Phase 13 prompt. Compared with its
+   Phase 13 ratings of the real explanations: a useful judge rejects most shuffled ones.
+2. **Yu et al. reply only, 10 seeds** in the main setting (RoBERTa-base, lr 1e-5, weighted F1 selection,
+   `ablation.py --variants reply`), compared with parent + reply and reply + explanation (paired bootstrap).
+3. Save & Run All; paste the output of the two Step 3 cells.

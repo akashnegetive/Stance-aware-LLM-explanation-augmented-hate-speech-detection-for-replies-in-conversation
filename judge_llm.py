@@ -9,6 +9,10 @@ skipped, so an interrupted session continues where it stopped (copy an earlier f
 
 The judge must be a different LLM from the one that wrote the explanations (here OLMo judges Qwen's).
 
+Sanity check of the judge (Phase 14): a KIND ending in "_shuf" (e.g. rel_shuf) gives every pair the explanation of
+another pair of the same set (a fixed derangement, seed --shuffle_seed), i.e. an explanation known to be wrong. A useful
+judge rejects most of them; the record keeps the pair the explanation came from (explanation_from).
+
 Example (Kaggle, 2 x T4):
   python judge_llm.py --model allenai/OLMo-2-1124-7B-Instruct --out /kaggle/working/judge/judge.jsonl \
       --item yu rel data/counter_context/data llm/llm_outputs.jsonl reddit \
@@ -18,6 +22,7 @@ Example (Kaggle, 2 x T4):
 import argparse
 import json
 import os
+import random
 import re
 import shutil
 import time
@@ -63,6 +68,13 @@ def parse(text):
             " ".join((text or "").split())[:300], False)
 
 
+def derangement(ids, seed):
+    """{id: other id}: a random cycle through all ids, so no id keeps its own explanation."""
+    order = list(ids)
+    random.Random(seed).shuffle(order)
+    return {a: order[(k + 1) % len(order)] for k, a in enumerate(order)}
+
+
 def read_jsonl(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(l) for l in f if l.strip()]
@@ -83,6 +95,7 @@ def main():
     p.add_argument("--max_context_chars", type=int, default=1500)
     p.add_argument("--max_target_chars", type=int, default=1500)
     p.add_argument("--limit", type=int, default=0, help="only the first N pairs of each set (smoke test)")
+    p.add_argument("--shuffle_seed", type=int, default=0, help="seed of the derangement for KINDs ending in _shuf")
     args = p.parse_args()
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -103,7 +116,11 @@ def main():
         missing = [x["idx"] for x in pairs if x["idx"] not in expl]
         if missing:
             raise SystemExit(f"{llm_file} has no {args.split} explanation for {len(missing)} pairs (e.g. {missing[:5]})")
-        todo += [{**x, "dataset": dataset, "kind": kind, "domain": domain, "explanation": expl[x["idx"]]}
+        src = {x["idx"]: x["idx"] for x in pairs}
+        if kind.endswith("_shuf"):
+            src = derangement(sorted(src), args.shuffle_seed)  # every pair gets another pair's explanation
+        todo += [{**x, "dataset": dataset, "kind": kind, "domain": domain, "explanation": expl[src[x["idx"]]],
+                  "explanation_from": src[x["idx"]]}
                  for x in pairs if (dataset, kind, x["idx"]) not in done]
     print(f"{len(done)} judgements already done, {len(todo)} to do")
     if not todo:
@@ -134,7 +151,8 @@ def main():
                 n_bad += not ok
                 f.write(json.dumps({"dataset": x["dataset"], "kind": x["kind"], "split": args.split, "idx": x["idx"],
                                     "accurate": acc, "relation": rel, "reason": reason, "parse_ok": ok,
-                                    "raw": (text or "").strip(), "judge": args.model}, ensure_ascii=False) + "\n")
+                                    "raw": (text or "").strip(), "judge": args.model,
+                                    "explanation_from": x["explanation_from"]}, ensure_ascii=False) + "\n")
             f.flush()
             n_done += len(batch)
             rate = n_done / (time.time() - start)

@@ -31,7 +31,8 @@ import label_words
 LABELS = {"yu": {0: "hate", 1: "neutral", 2: "counter"}, "cad": {0: "hate", 1: "neutral", 2: "counter"},
           "ichcl": {0: "hate", 1: "not_hate"}}
 NAMES = {"yu": "Yu et al.", "cad": "CAD", "ichcl": "ICHCL"}
-KINDS = {"rel": "relational", "gen": "generic"}
+KINDS = {"rel": "relational", "gen": "generic", "rel_shuf": "relational, shuffled (known wrong)",
+         "gen_shuf": "generic, shuffled (known wrong)"}
 STOP = set("""about above after again against also among because been before being below between both cannot could does
 doing down during each from further have having here hers herself himself into itself just more most myself only other
 ought ours over same should some such than that their theirs them themselves then there these they this those through
@@ -170,7 +171,8 @@ def judge_section(sets, judge):
         sub_of = {r["idx"]: subset_of(ds, r) for r in rows}
         subsets = sorted({s for s in sub_of.values() if s})
         for sub in [""] + subsets:
-            for kind in ex:
+            kinds = list(ex) + sorted({k for (d, k, i) in judge if d == ds and k not in ex})
+            for kind in kinds:
                 js = [j for (d, k, i), j in judge.items() if d == ds and k == kind and (not sub or sub_of.get(i) == sub)]
                 n = len(js)
                 if not n:
@@ -178,7 +180,7 @@ def judge_section(sets, judge):
                 a = collections.Counter(j["accurate"] for j in js)
                 rel = sum(j["relation"] == "yes" for j in js)
                 bad = sum(not j["parse_ok"] for j in js)
-                lines.append(f"| {NAMES[ds]} | {sub or 'all'} | {KINDS[kind]} | {n} | {pct(a['yes'], n)} | "
+                lines.append(f"| {NAMES[ds]} | {sub or 'all'} | {KINDS.get(kind, kind)} | {n} | {pct(a['yes'], n)} | "
                              f"{pct(a['partly'], n)} | {pct(a['no'], n)} | {pct(rel, n)} | {bad} |")
     return lines + [""]
 
