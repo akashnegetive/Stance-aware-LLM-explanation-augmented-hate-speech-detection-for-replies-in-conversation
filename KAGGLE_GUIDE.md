@@ -430,7 +430,7 @@ missing is skipped; the third cell says which).
 ## Phase 15: tuned MuRIL and the hybrid vs the LLM alone, ICHCL and Yu et al. (⏱ about 6 h)
 
 **Notebook:** `kaggle/phase15_hybrid.ipynb`, named `phase15-hybrid`. **Accelerator:** GPU T4 x2, Internet on.
-**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase6-4shot`, `phase8-relation`, the Phase 9 OLMo notebook, `phase12-ichcl`.
+**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase6-4shot`, `phase8-relation`, `phase12-ichcl`; optional: the Phase 9 OLMo run (if its explanations are not found, the OLMo hybrid is skipped).
 
 Hybrid = the small model gets the reply, the LLM explanation and the LLM's own 2-shot label (`--use_llm_label`), so it
 can follow the LLM where it is right and correct it where it is wrong.
