@@ -427,7 +427,7 @@ missing is skipped; the third cell says which).
    `ablation.py --variants reply`), compared with parent + reply and reply + explanation (paired bootstrap).
 3. Save & Run All; paste the output of the two Step 3 cells.
 
-## Phase 15: hybrid vs the LLM alone, ICHCL and Yu et al. (⏱ about 3 h)
+## Phase 15: tuned MuRIL and the hybrid vs the LLM alone, ICHCL and Yu et al. (⏱ about 6 h)
 
 **Notebook:** `kaggle/phase15_hybrid.ipynb`, named `phase15-hybrid`. **Accelerator:** GPU T4 x2, Internet on.
 **Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase6-4shot`, `phase8-relation`, the Phase 9 OLMo notebook, `phase12-ichcl`.
@@ -436,7 +436,10 @@ Hybrid = the small model gets the reply, the LLM explanation and the LLM's own 2
 can follow the LLM where it is right and correct it where it is wrong.
 
 1. Qwen 2-shot labels for ICHCL train + val (`llm_classify.py --splits train val test`, example set 0).
-2. 10 seeds each: Yu parent + reply + expl. + label (`llm_label`), reply + expl. + label (`reply_llm_label`, new),
-   reply + OLMo expl. + Qwen label; ICHCL MuRIL reply + relational / generic expl. + label.
-3. Results: paired bootstrap vs the LLM alone, a 10-run ensemble vs the LLM, and the per-seed table.
-4. Save & Run All; paste the output of the three Step 3 cells.
+2. MuRIL learning-rate search on ICHCL (1e-5, 2e-5, 3e-5, 5e-5; 2 seeds; up to 20 epochs, `ablation.py --epochs 20`) for
+   parent + reply, reply + relational and reply + generic explanation; Yu hybrids (10 seeds) in the same queue:
+   parent + reply + expl. + label (`llm_label`), reply + expl. + label (`reply_llm_label`), reply + OLMo expl. + label.
+3. The learning rate per input is chosen on mean validation weighted F1 (test not used).
+4. Tuned MuRIL, 10 seeds per input; tuned ICHCL hybrids (reply + relational / generic expl. + label), 10 seeds.
+5. Results: paired bootstrap (tuned vs untuned, vs the LLM alone), a 10-run ensemble vs the LLM, the per-seed table.
+   Paste the Step 3 table and the output of the four Step 5 cells.

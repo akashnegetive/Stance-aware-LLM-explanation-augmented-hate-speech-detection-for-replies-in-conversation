@@ -50,6 +50,8 @@ def run_args(model, lr, variant, seed, args):
         a += ["--llm_label_file", args.llm_label_file]
         if args.llm_label_name:
             a += ["--llm_label_name", args.llm_label_name]
+    if args.epochs:
+        a += ["--epochs", str(args.epochs)]
     if args.limit:
         a += ["--limit", str(args.limit), "--epochs", "1"]
     if args.prev_results:
@@ -78,6 +80,7 @@ def main():
     p.add_argument("--class_weights", choices=["none", "balanced", "sqrt"], default="none")
     p.add_argument("--output_dir", default="outputs")
     p.add_argument("--prev_results", nargs="*", default=[])
+    p.add_argument("--epochs", type=int, default=0, help="maximum epochs (0 = baseline.py default, 10); kept in run names")
     p.add_argument("--limit", type=int, default=0, help="smoke test: N pairs per split, 1 epoch")
     args = p.parse_args()
     if any(v in ("label", "llm_label") for v in args.variants) and not args.llm_label_file:
