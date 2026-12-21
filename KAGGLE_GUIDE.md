@@ -443,3 +443,30 @@ can follow the LLM where it is right and correct it where it is wrong.
 4. Tuned MuRIL, 10 seeds per input; tuned ICHCL hybrids (reply + relational / generic expl. + label), 10 seeds.
 5. Results: paired bootstrap (tuned vs untuned, vs the LLM alone), a 10-run ensemble vs the LLM, the per-seed table.
    Paste the Step 3 table and the output of the four Step 5 cells.
+
+## Phase 16: future work 1 — Yu et al.'s extra data + our explanation; 10 LLM example sets on ICHCL (⏱ about 4.5–5 h)
+
+**Notebook:** `kaggle/phase16_future_work.ipynb`, named `phase16-future-work`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase8-relation`, `phase12-ichcl`, `phase15-hybrid`; optional:
+`phase9-second-llm-olmo` (without it the hybrid uses Qwen's explanation).
+
+1. LLM pass over Yu et al.'s 2,094 silver pairs: Qwen explanation + stance, Qwen 2-shot label, OLMo explanation
+   (`--splits silver_train silver_val`; gold pairs are copied from the attached files).
+2. ICHCL: Qwen 2-shot labels on the test pairs with 7 more example sets (3–9), so 10 in total.
+3. Yu et al., RoBERTa, 10 seeds each, gold + silver training data (`baseline.py --use_silver`): parent + reply, with and
+   without stance pre-training (`--stance_pretrain_epochs 2`, the LLM's stance labels); reply + explanation, with and
+   without it; the hybrid with both.
+4. Results: paired bootstrap, per-seed table, ensembles; ICHCL hybrid vs all 10 LLM sets and their majority vote.
+   Paste the output of the Step 4 cells.
+
+## Phase 16b: future work 2 — fine-tuned LLM with all three inputs, and on ICHCL (⏱ about 8 h)
+
+**Notebook:** `kaggle/phase16b_lora.ipynb`, named `phase16b-lora`. **Accelerator:** GPU T4 x2, Internet on.
+**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase5-cad`, `phase5b-cad`, `phase10-lora`, `phase12-ichcl`,
+`phase15-hybrid`.
+
+QLoRA Qwen2.5-7B as in Phase 10 (3 seeds, 2 epochs). GPU 0: Yu et al. then CAD with reply + explanation + LLM label
+(`lora_classify.py --use_llm_label`). GPU 1: ICHCL parent + reply, then reply + generic explanation + label
+(`--dataset ichcl`). Paste the output of the two test cells.
+
+**Human rating of the explanations** needs no GPU: use the blind sheet from `phase13-explanations` (Step 4 there).

@@ -27,6 +27,14 @@ Ablation features (need an LLM file from generate_llm.py):
                       run name, so hybrids trained on different label files are cached separately.
   --explainer_name N  which LLM wrote the --llm_file (e.g. llama); empty = the original Qwen2.5-7B-Instruct file.
                       Part of the run name, so explanations from different LLMs are cached separately.
+  --use_silver        add Yu et al.'s silver pairs (silver/train.jsonl + silver/val.jsonl) to training. With LLM inputs
+                      the --llm_file / --llm_label_file must also cover the splits "silver_train" and "silver_val"
+                      (generate_llm.py / llm_classify.py --splits silver_train silver_val).
+  --stance_pretrain_epochs N
+                      Phase 16, stance pre-training: before the hate task, the encoder is first trained for N epochs to
+                      predict the reply's stance toward its parent (support / oppose / neutral; the LLM's stance labels
+                      from --llm_file) on parent + reply pairs of the training data (with silver pairs if --use_silver).
+                      Its classification head is then dropped and the hate task is trained as usual.
 
 Runs are cached: if <output_dir>/<run>/results.json (or the same file under any --prev_results
 directory) exists with the same training settings, the run is skipped instead of retrained.
@@ -200,6 +208,7 @@ NON_TRAINING_ARGS = {"data_dir", "output_dir", "prev_results", "keep_checkpoint"
 # Settings that get a tag in the run name when changed from their default,
 # so tuning and ablation runs never overwrite the default-setting runs.
 TUNABLE_ARGS = {"dataset": "ds-", "use_explanation": "expl", "stance_weight": "stance", "use_llm_label": "lab",
+                "stance_pretrain_epochs": "spt",
                 "llm_label_name": "src-", "explanation_variant": "ex-", "explainer_name": "xm-",
                 "lr": "lr", "batch_size": "bs", "epochs": "ep", "max_len": "len",
                 "warmup_ratio": "wu", "weight_decay": "wd", "patience": "pat", "select_metric": "sel",
@@ -269,6 +278,39 @@ def compute_metrics(eval_pred):
     }
 
 
+def stance_pretrain(model, tokenizer, train, val, args, out_dir):
+    """Phase 16: train the encoder of `model` on the reply's stance toward its parent (LLM labels), in place.
+
+    A separate 3-class model shares nothing with `model` but its encoder weights: it is trained on parent + reply pairs
+    for a fixed number of epochs, and its encoder is then copied into `model` (whose hate head stays newly initialised).
+    """
+    def stance_rows(rows):
+        return [{**r, "label": r["stance"]} for r in rows]
+
+    smodel = AutoModelForSequenceClassification.from_pretrained(args.model, num_labels=len(STANCE_IDS)).float()
+    ds_tr = PairDataset(stance_rows(train), tokenizer, "context_target", args.max_len)
+    ds_va = PairDataset(stance_rows(val), tokenizer, "context_target", args.max_len)
+    steps = math.ceil(len(ds_tr) / args.batch_size) * args.stance_pretrain_epochs
+    targs = TrainingArguments(
+        output_dir=os.path.join(out_dir, "stance_ckpt"), num_train_epochs=args.stance_pretrain_epochs,
+        learning_rate=args.lr, per_device_train_batch_size=args.batch_size, per_device_eval_batch_size=64,
+        warmup_steps=int(args.warmup_ratio * steps), weight_decay=args.weight_decay, eval_strategy="no",
+        save_strategy="no", fp16=torch.cuda.is_available(), seed=args.seed, logging_steps=50, report_to="none")
+    trainer = Trainer(model=smodel, args=targs, train_dataset=ds_tr, data_collator=DataCollatorWithPadding(tokenizer))
+    trainer.train()
+    pred = trainer.predict(ds_va)
+    acc = float((np.argmax(pred.predictions, axis=-1) == np.array(ds_va.labels)).mean())
+    counts = np.bincount(ds_tr.labels, minlength=len(STANCE_IDS)).tolist()
+    print(f"stance pre-training: {len(ds_tr)} pairs (support/oppose/neutral {counts}), "
+          f"{args.stance_pretrain_epochs} epochs, validation stance accuracy {100 * acc:.1f}%")
+    missing = model.base_model.load_state_dict(smodel.base_model.state_dict(), strict=False)
+    assert not missing.missing_keys, f"encoder weights not copied: {missing.missing_keys[:5]}"
+    shutil.rmtree(os.path.join(out_dir, "stance_ckpt"), ignore_errors=True)
+    del smodel, trainer
+    torch.cuda.empty_cache()
+    return acc
+
+
 def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument("--data_dir", default="data/counter_context/data")
@@ -292,6 +334,8 @@ def build_parser():
     p.add_argument("--llm_file", default=None, help="explanations + stance labels from generate_llm.py")
     p.add_argument("--use_explanation", action="store_true", help="append the LLM explanation to the input")
     p.add_argument("--stance_weight", type=float, default=0.0, help="weight of the auxiliary stance loss (0 = off)")
+    p.add_argument("--stance_pretrain_epochs", type=int, default=0,
+                   help="stance pre-training epochs before the hate task (0 = off; needs --llm_file for stance labels)")
     p.add_argument("--class_weights", choices=["none", "balanced", "sqrt"], default="none",
                    help="weight the classification loss by inverse class frequency (balanced) or its square root")
     p.add_argument("--llm_label_file", default=None, help="raw.jsonl from llm_classify.py --splits train val test")
@@ -316,9 +360,9 @@ def main():
     p = build_parser()
     args = p.parse_args()
     defaults = vars(p.parse_args([]))
-    uses_llm = args.use_explanation or args.stance_weight > 0
+    uses_llm = args.use_explanation or args.stance_weight > 0 or args.stance_pretrain_epochs > 0
     if uses_llm and not args.llm_file:
-        p.error("--use_explanation / --stance_weight need --llm_file")
+        p.error("--use_explanation / --stance_weight / --stance_pretrain_epochs need --llm_file")
     if args.use_llm_label and not args.llm_label_file:
         p.error("--use_llm_label needs --llm_label_file")
     if args.input == "explanation" and not args.use_explanation:
@@ -326,11 +370,9 @@ def main():
     if args.explanation_variant and not args.use_explanation:
         p.error("--explanation_variant only applies with --use_explanation")
     if args.explainer_name and not uses_llm:
-        p.error("--explainer_name only applies with --use_explanation / --stance_weight")
+        p.error("--explainer_name only applies with --use_explanation / --stance_weight / --stance_pretrain_epochs")
     if args.llm_label_name and not args.use_llm_label:
         p.error("--llm_label_name only applies with --use_llm_label")
-    if (uses_llm or args.use_llm_label) and args.use_silver:
-        p.error("LLM outputs exist only for gold pairs; do not combine them with --use_silver")
 
     set_seed(args.seed)
     run_name = make_run_name(args, defaults)
@@ -348,15 +390,19 @@ def main():
     train = read_jsonl(os.path.join(args.data_dir, "gold", "train.jsonl"))
     val = read_jsonl(os.path.join(args.data_dir, "gold", "val.jsonl"))
     test = read_jsonl(os.path.join(args.data_dir, "gold", "test.jsonl"))
+    # Silver data is only ever added to training; model selection and testing stay on gold. Silver idx values restart
+    # at 0, so LLM outputs for silver pairs are looked up under their own split names before the lists are joined.
+    silver = []
     if args.use_silver:
-        # Silver data is only ever added to training; model selection and testing stay on gold.
-        train += read_jsonl(os.path.join(args.data_dir, "silver", "train.jsonl"))
-        train += read_jsonl(os.path.join(args.data_dir, "silver", "val.jsonl"))
+        silver = [("silver_train", read_jsonl(os.path.join(args.data_dir, "silver", "train.jsonl"))),
+                  ("silver_val", read_jsonl(os.path.join(args.data_dir, "silver", "val.jsonl")))]
     if args.limit:
         train, val, test = train[:args.limit], val[:args.limit], test[:args.limit]
+        silver = [(s, rows[:args.limit]) for s, rows in silver]
+    groups = [("train", train), ("val", val), ("test", test)] + silver
     if uses_llm:
         llm = read_llm_file(args.llm_file)
-        for split, rows in (("train", train), ("val", val), ("test", test)):
+        for split, rows in groups:
             attach_llm_outputs(rows, split, llm)
             if args.explanation_variant == "shuffled":
                 shuffle_explanations(rows)
@@ -365,8 +411,10 @@ def main():
                     r["explanation"] = label_words.mask(r["explanation"])
     if args.use_llm_label:
         labels = read_llm_file(args.llm_label_file)
-        for split, rows in (("train", train), ("val", val), ("test", test)):
+        for split, rows in groups:
             attach_llm_labels(rows, split, labels)
+    for _, rows in silver:
+        train += rows
     print(f"[{run_name}] train={len(train)} val={len(val)} test={len(test)}")
 
     label_names = label_names_for(args.dataset)
@@ -385,6 +433,8 @@ def main():
     if cw is not None:
         print(f"[{run_name}] class weights ({args.class_weights}): "
               + ", ".join(f"{label_names[i]} {w:.2f}" for i, w in enumerate(cw.tolist())))
+    if args.stance_pretrain_epochs:
+        stance_pretrain(model, tokenizer, train, val, args, out_dir)
     with_stance = args.stance_weight > 0
     if with_stance:
         model = StanceMultiTaskModel(model, len(STANCE_IDS), args.stance_weight, cw)

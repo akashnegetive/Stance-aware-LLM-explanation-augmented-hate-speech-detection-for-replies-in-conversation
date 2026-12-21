@@ -25,6 +25,8 @@ using its **parent comment** as context.
 | `seed_table.py` | Per-seed table (seed, epochs trained, best epoch, validation and test F1) of any group of runs |
 | `kaggle/phase14_final_checks.ipynb` | Phase 14: judge sanity check (shuffled, known-wrong explanations: `judge_llm.py` kind `rel_shuf`) and Yu et al. reply only with 10 seeds |
 | `kaggle/phase15_hybrid.ipynb` | Phase 15: MuRIL tuning on ICHCL (validation only, `ablation.py --epochs`) and the hybrid (explanation + LLM label, `--variants reply_llm_label`) vs the LLM alone on ICHCL and Yu et al. |
+| `kaggle/phase16_future_work.ipynb` | Phase 16: Yu et al.'s silver data + stance pre-training added to our system (`baseline.py --use_silver --stance_pretrain_epochs`); ICHCL hybrid vs 10 LLM example sets |
+| `kaggle/phase16b_lora.ipynb` | Phase 16b: fine-tuned Qwen 7B (QLoRA) with reply + explanation + LLM label (`lora_classify.py --use_llm_label`) and on ICHCL |
 | `summarize_shots.py` | Phase 6: LLM alone (0/2/4-shot) vs fine-tuned variants in one table per dataset |
 | `aggregate.py` | mean ± std table over all finished runs |
 | `kaggle/*.ipynb` | One Kaggle notebook per phase; see [KAGGLE_GUIDE.md](KAGGLE_GUIDE.md) |

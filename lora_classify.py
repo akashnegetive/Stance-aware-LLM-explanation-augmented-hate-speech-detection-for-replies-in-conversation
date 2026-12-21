@@ -4,6 +4,9 @@ Answers "why not just fine-tune the LLM?": the LLM itself is trained on the same
 on every linear layer, a classification head on the last token), one T4 GPU per run. Inputs as in baseline.py:
   --input context_target   parent + reply (the standard setting)
   --input target --use_explanation --llm_file F   reply + LLM explanation (our main input, for a like-for-like test)
+  --use_llm_label --llm_label_file F               Phase 16: also the prompted LLM's own label (our hybrid's three inputs)
+  --dataset ichcl                                  Phase 16: binary hate / not hate (HASOC 2021 ICHCL)
+  --explanation_variant generic                    names a run whose --llm_file holds reply-only explanations
 
 The best epoch is chosen on validation weighted F1. Output: <output_dir>/<run>/results.json and test_predictions.jsonl
 in the same format as baseline.py, so compare_runs.py can test it against any other system. Finished runs are skipped
@@ -23,6 +26,7 @@ import torch
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 
 LABEL_NAMES = {0: "hate", 1: "neutral", 2: "counter"}
+DATASET_LABELS = {"ichcl": {0: "hate", 1: "not_hate"}}  # same ids as prepare_ichcl.py / baseline.py
 
 
 def read_jsonl(path):
@@ -52,14 +56,19 @@ def make_text(r, args):
     parts.append(f"Reply: {r['target']}")
     if args.use_explanation:
         parts.append(f"Explanation: {r['explanation']}")
+    if args.use_llm_label:
+        parts.append(f"LLM label: {r['llm_label']}")
     return "\n".join(parts)
 
 
 def run_name(args):
     model = args.model.split("/")[-1]
-    expl = "_expl" + (f"_xm-{args.explainer_name}" if args.explainer_name else "") if args.use_explanation else ""
+    expl = ("_expl" + (f"_xm-{args.explainer_name}" if args.explainer_name else "")
+            + (f"_ex-{args.explanation_variant}" if args.explanation_variant else "")) if args.use_explanation else ""
+    lab = ("_lab" + (f"_src-{args.llm_label_name}" if args.llm_label_name else "")) if args.use_llm_label else ""
     lim = f"_lim{args.limit}" if args.limit else ""
-    return f"lora_{model}_{args.dataset}_{args.input}{expl}_r{args.lora_r}_ep{args.epochs}_lr{args.lr:g}{lim}_s{args.seed}"
+    return (f"lora_{model}_{args.dataset}_{args.input}{expl}{lab}_r{args.lora_r}_ep{args.epochs}_lr{args.lr:g}{lim}"
+            f"_s{args.seed}")
 
 
 def main():
@@ -71,6 +80,10 @@ def main():
     p.add_argument("--use_explanation", action="store_true")
     p.add_argument("--llm_file", default=None)
     p.add_argument("--explainer_name", default="")
+    p.add_argument("--explanation_variant", default="", choices=["", "generic"])
+    p.add_argument("--use_llm_label", action="store_true")
+    p.add_argument("--llm_label_file", default=None, help="raw.jsonl from llm_classify.py --splits train val test")
+    p.add_argument("--llm_label_name", default="")
     p.add_argument("--seed", type=int, default=13)
     p.add_argument("--epochs", type=int, default=2)
     p.add_argument("--lr", type=float, default=1e-4)
@@ -85,6 +98,9 @@ def main():
     args = p.parse_args()
     if args.use_explanation and not args.llm_file:
         p.error("--use_explanation needs --llm_file")
+    if args.use_llm_label and not args.llm_label_file:
+        p.error("--use_llm_label needs --llm_label_file")
+    label_names = DATASET_LABELS.get(args.dataset, LABEL_NAMES)
 
     name = run_name(args)
     out_dir = os.path.join(args.output_dir, name)
@@ -112,6 +128,14 @@ def main():
                 raise SystemExit(f"LLM file has no output for {len(missing)} {s} pairs")
             for r in rows:
                 r["explanation"] = llm[(s, r["idx"])]["explanation"]
+    if args.use_llm_label:
+        labels = read_llm_file(args.llm_label_file)
+        for s, rows in splits.items():
+            missing = [r["idx"] for r in rows if (s, r["idx"]) not in labels]
+            if missing:
+                raise SystemExit(f"LLM label file has no label for {len(missing)} {s} pairs")
+            for r in rows:
+                r["llm_label"] = labels[(s, r["idx"])]["pred_label"]
 
     tok = AutoTokenizer.from_pretrained(args.model)
     if tok.pad_token is None:
@@ -126,7 +150,7 @@ def main():
 
     quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
                                bnb_4bit_compute_dtype=torch.float16)
-    model = AutoModelForSequenceClassification.from_pretrained(args.model, num_labels=3, quantization_config=quant,
+    model = AutoModelForSequenceClassification.from_pretrained(args.model, num_labels=len(label_names), quantization_config=quant,
                                                                dtype=torch.float16, device_map={"": 0})
     model.config.pad_token_id = tok.pad_token_id
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
@@ -167,14 +191,15 @@ def main():
     pred = trainer.predict(ds["test"], metric_key_prefix="test")
     logits = pred.predictions[0] if isinstance(pred.predictions, tuple) else pred.predictions
     y_pred, y_true = np.argmax(logits, axis=-1), pred.label_ids
-    names = [LABEL_NAMES[i] for i in sorted(LABEL_NAMES)]
-    report = classification_report(y_true, y_pred, labels=[0, 1, 2], target_names=names, digits=4, output_dict=True,
+    ids = sorted(label_names)
+    names = [label_names[i] for i in ids]
+    report = classification_report(y_true, y_pred, labels=ids, target_names=names, digits=4, output_dict=True,
                                    zero_division=0)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "results.json"), "w") as f:
         json.dump({"run_name": name, "system": "lora", "args": vars(args),
                    "train_runtime_sec": train_out.metrics.get("train_runtime"), "val": val_metrics, "test": pred.metrics,
-                   "test_report": report, "test_confusion_matrix": confusion_matrix(y_true, y_pred, labels=[0, 1, 2]).tolist()},
+                   "test_report": report, "test_confusion_matrix": confusion_matrix(y_true, y_pred, labels=ids).tolist()},
                   f, indent=2)
     with open(os.path.join(out_dir, "test_predictions.jsonl"), "w", encoding="utf-8") as f:
         for r, yp, lg in zip(splits["test"], y_pred, logits):

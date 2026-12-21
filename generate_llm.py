@@ -164,10 +164,18 @@ def generate(tok, model, conversations, max_new_tokens):
     return tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
 
 
+def split_path(data_dir, split):
+    """File of a split: gold/<split>.jsonl; "silver_train" / "silver_val" = Yu et al.'s silver data (silver/<split>.jsonl).
+    Silver idx values restart at 0, so silver pairs are always kept under their own split name."""
+    if split.startswith("silver_"):
+        return os.path.join(data_dir, "silver", f"{split[len('silver_'):]}.jsonl")
+    return os.path.join(data_dir, "gold", f"{split}.jsonl")
+
+
 def load_pairs(data_dir, splits, limit=0):
     pairs = []
     for split in splits:
-        with open(os.path.join(data_dir, "gold", f"{split}.jsonl"), encoding="utf-8") as f:
+        with open(split_path(data_dir, split), encoding="utf-8") as f:
             rows = [json.loads(line) for line in f if line.strip()]
         for r in rows[:limit] if limit else rows:
             pairs.append({"split": split, "idx": r["idx"],
@@ -179,7 +187,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     p.add_argument("--data_dir", default="data/counter_context/data")
-    p.add_argument("--splits", nargs="+", default=["train", "val", "test"])
+    p.add_argument("--splits", nargs="+", default=["train", "val", "test"],
+                   help="gold splits; silver_train / silver_val = Yu et al.'s silver pairs (Phase 16)")
     p.add_argument("--out", default="llm/llm_outputs.jsonl")
     p.add_argument("--resume_from", nargs="*", default=[], help="earlier output files to continue from")
     p.add_argument("--batch_size", type=int, default=16)

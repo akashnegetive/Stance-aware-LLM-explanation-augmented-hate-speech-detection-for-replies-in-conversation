@@ -32,7 +32,7 @@ import time
 import numpy as np
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 
-from generate_llm import generate, load_llm, load_pairs
+from generate_llm import generate, load_llm, load_pairs, split_path
 
 LABELS = {"hate": 0, "neutral": 1, "counter": 2}  # same ids as the dataset (see baseline.LABEL_NAMES)
 ID2LABEL = {v: k for k, v in LABELS.items()}
@@ -130,7 +130,8 @@ def main():
     p.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     p.add_argument("--shots", type=int, default=0, help="examples per class from the training split (0 = zero-shot)")
     p.add_argument("--shot_seeds", nargs="+", type=int, default=[0], help="example sets to try (0 = file order)")
-    p.add_argument("--splits", nargs="+", default=["test"], choices=["train", "val", "test"])
+    p.add_argument("--splits", nargs="+", default=["test"],
+                   choices=["train", "val", "test", "silver_train", "silver_val"])
     p.add_argument("--data_dir", default="data/counter_context/data")
     p.add_argument("--dataset", default="yu2022", help="dataset name; part of the run name when not the default")
     p.add_argument("--output_dir", default="outputs")
@@ -144,7 +145,7 @@ def main():
 
     gold = {}
     for split in args.splits:
-        with open(os.path.join(args.data_dir, "gold", f"{split}.jsonl"), encoding="utf-8") as f:
+        with open(split_path(args.data_dir, split), encoding="utf-8") as f:
             for line in f:
                 r = json.loads(line)
                 gold[(split, r["idx"])] = int(r["label"])
