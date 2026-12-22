@@ -446,6 +446,8 @@ can follow the LLM where it is right and correct it where it is wrong.
 
 ## Phase 16: future work 1 — Yu et al.'s extra data + our explanation; 10 LLM example sets on ICHCL (⏱ about 4.5–5 h)
 
+✅ done, [results](results/phase16_future_work.md): hybrid + silver 65.94 (ensemble 67.52); ICHCL level with the LLM.
+
 **Notebook:** `kaggle/phase16_future_work.ipynb`, named `phase16-future-work`. **Accelerator:** GPU T4 x2, Internet on.
 **Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase8-relation`, `phase12-ichcl`, `phase15-hybrid`; optional:
 `phase9-second-llm-olmo` (without it the hybrid uses Qwen's explanation).
