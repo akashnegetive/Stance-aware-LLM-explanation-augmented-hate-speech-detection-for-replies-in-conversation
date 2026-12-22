@@ -464,7 +464,7 @@ can follow the LLM where it is right and correct it where it is wrong.
 ## Phase 16b: future work 2 — fine-tuned LLM with all three inputs, and on ICHCL (⏱ about 8 h)
 
 **Notebook:** `kaggle/phase16b_lora.ipynb`, named `phase16b-lora`. **Accelerator:** GPU T4 x2, Internet on.
-**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase5-cad`, `phase5b-cad`, `phase10-lora`, `phase12-ichcl`,
+**Attach:** `phase3a-llm`, `phase4c-hybrid`, `phase5-cad`, `phase5b-cad`, `phase12-ichcl`, (optional) `phase10-lora`,
 `phase15-hybrid`.
 
 QLoRA Qwen2.5-7B as in Phase 10 (3 seeds, 2 epochs). GPU 0: Yu et al. then CAD with reply + explanation + LLM label
